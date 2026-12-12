@@ -1,10 +1,12 @@
 # FlightGear WINCTRL PAP3 MCP
 
-Use one [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) for the **Boeing 737-800YV** and **Airbus A320 family**. FlightGear handles the panel through its native HID subsystem and embedded Nasal. The profile selects the aircraft automatically and synchronizes all six numeric displays with the virtual cockpit.
+Use one [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) for the **Boeing 737-800YV**, **Airbus A320 family** and **Boeing 777**. FlightGear handles the panel through its native HID subsystem and embedded Nasal. The profile selects the aircraft automatically and synchronizes all six numeric displays with the virtual cockpit.
+
+**Version 1.2.0** · Boeing 777 support includes all six displays, rotary controls, AFDS commands and LED feedback.
 
 **Hardware tested** · WINCTRL 3N PAP (USB `4098:BF0F`) with the spring-return A/T switch, on Windows.
 
-[Installation](#installation) · [Knobs and displays](#knobs-and-displays) · [Buttons and switches](#buttons-and-switches) · [Airbus notes](#airbus-notes) · [Troubleshooting](#troubleshooting)
+[Installation](#installation) · [Knobs and displays](#knobs-and-displays) · [Buttons and switches](#buttons-and-switches) · [Airbus notes](#airbus-notes) · [777 notes](#777-notes) · [Troubleshooting](#troubleshooting)
 
 ## Installation
 
@@ -19,44 +21,45 @@ Only the XML is needed to fly. Remove it and restart FlightGear to uninstall.
 | --- | --- |
 | [737-800YV](https://github.com/FGMEMBERS/737-800YV) | `/sim/aero` must be `737-800YV`. Other 737 models can use different autopilot systems. |
 | [A320 family with Octal450's FCU](https://github.com/legoboyvdlp/A320-family) | The profile accepts the `A320` prefix with or without `FDE/`. It requires the aircraft's `fcu.FCUController` and a powered FCU. Examples include A320-200 CFM/IAE and A320neo CFM/PW. |
+| [Boeing 777 with AFDS](https://github.com/franck-vmd/Boeing-777-Flightgear) | Requires the `b777` namespace or a `777` prefix in `/sim/aero`, plus the AFDS altitude and IAS/Mach selectors. Mode buttons require `b777.afds.input`. |
 
 ## Knobs and displays
 
 The display follows cockpit changes made with the mouse as well as turns of the physical knobs. Button numbers in the last column are FlightGear HID events.
 
-| PAP3 | Boeing 737-800YV | Airbus A320 | Events |
-| --- | --- | --- | --- |
-| Left CRS | NAV1 course | RAD NAV VOR1 course | 18 / 19 |
-| IAS/MACH | 100–330 kt or Mach .20–.90 | SPD/MACH, including managed previews | 20 / 21 |
-| HDG | Heading | HDG or TRK | 22 / 23 |
-| ALT | 100 ft steps, 0–49,900 ft | FCU 100/1,000 ft selector, 100–49,000 ft | 24 / 25 |
-| Right CRS | NAV2 course | RAD NAV VOR2 course | 26 / 27 |
-| V/S wheel | 100 ft/min steps, −6,000 to +8,000 ft/min | V/S in 100 ft/min steps or FPA in 0.1° steps. **Wheel direction is reversed on the Airbus.** | 39 / 40 |
+| PAP3 | Boeing 737-800YV | Airbus A320 | Boeing 777 | Events |
+| --- | --- | --- | --- | --- |
+| Left CRS | NAV1 course | RAD NAV VOR1 course | NAV1 course | 18 / 19 |
+| IAS/MACH | 100–330 kt or Mach .20–.90 | SPD/MACH, including managed previews | 100–390 kt or Mach .400–.950 | 20 / 21 |
+| HDG | Heading | HDG or TRK | Heading or track, 001–360° | 22 / 23 |
+| ALT | 100 ft steps, 0–49,900 ft | FCU 100/1,000 ft selector, 100–49,000 ft | 100 ft steps, 0–50,000 ft | 24 / 25 |
+| Right CRS | NAV2 course | RAD NAV VOR2 course | NAV2 course | 26 / 27 |
+| V/S wheel | 100 ft/min steps, −6,000 to +8,000 ft/min | V/S in 100 ft/min steps or FPA in 0.1° steps. **Wheel direction is reversed on the Airbus.** | V/S −8,000 to +6,000 ft/min or FPA ±9.9° | 39 / 40 |
 
-Speed uses steps of 1 kt or Mach .01. Heading and course knobs use 1° steps. On the Boeing, the V/S window is blank outside V/S mode. On the Airbus, turning the wheel can select V/S or FPA on the first step, just like the aircraft's FCU.
+Speed changes by 1 kt per step. Mach changes by .001 on the 777 and .01 on the 737 and A320. Heading and course knobs use 1° steps. On the 737, the V/S window is blank outside V/S mode. On the Airbus, turning the wheel can select V/S or FPA on the first step, just like the aircraft's FCU.
 
 ## Buttons and switches
 
 The Airbus column explains how Boeing-labelled controls map to FCU push and pull actions. The aircraft decides whether to accept a request. LEDs follow simulator feedback, so a press may leave a lamp unchanged.
 
-| PAP3 | Boeing 737-800YV | Airbus A320 | Event |
-| --- | --- | --- | --- |
-| N1 | N1 | SPD push — managed speed | 1 |
-| SPEED | SPEED | SPD pull — selected speed | 2 |
-| LVL CHG | Level change | ALT pull — open climb/descent | 4 |
-| HDG SEL | Heading select | HDG pull — selected heading or track | 5 |
-| LNAV | LNAV | HDG push — managed navigation | 6 |
-| VOR LOC | VOR/LOC | LOC | 7 |
-| APP | Approach | APPR | 8 |
-| ALT HLD | Altitude hold | **ALT push — managed climb/descent** | 9 |
-| V/S | Vertical speed | V/S or FPA pull | 10 |
-| CMD A / B | CMD A / B | AP1 / AP2 | 11 / 13 |
-| CWS A | CWS A | HDG–V/S ↔ TRK–FPA | 12 |
-| CWS B | CWS B | V/S or FPA push — level off | 14 |
-| C/O | IAS/Mach changeover | SPD/MACH changeover | 15 |
-| F/D left / right | Captain / first officer F/D | FD1 / FD2 | 28 / 30 |
-| Disengage bar | Disconnect both AP channels | FCU AP disconnect | 33 |
-| A/T ARM | Toggle A/T arming | Press the FCU A/THR button | 41 |
+| PAP3 | Boeing 737-800YV | Airbus A320 | Boeing 777 | Event |
+| --- | --- | --- | --- | --- |
+| N1 | N1 | SPD push — managed speed | Unassigned | 1 |
+| SPEED | SPEED | SPD pull — selected speed | A/T | 2 |
+| LVL CHG | Level change | ALT pull — open climb/descent | FLCH | 4 |
+| HDG SEL | Heading select | HDG pull — selected heading or track | HDG SEL or TRK SEL | 5 |
+| LNAV | LNAV | HDG push — managed navigation | LNAV | 6 |
+| VOR LOC | VOR/LOC | LOC | LOC | 7 |
+| APP | Approach | APPR | APP | 8 |
+| ALT HLD | Altitude hold | **ALT push — managed climb/descent** | ALT HOLD | 9 |
+| V/S | Vertical speed | V/S or FPA pull | V/S or FPA | 10 |
+| CMD A / B | CMD A / B | AP1 / AP2 | Shared AP | 11 / 13 |
+| CWS A | CWS A | HDG–V/S ↔ TRK–FPA | Unassigned | 12 |
+| CWS B | CWS B | V/S or FPA push — level off | Unassigned | 14 |
+| C/O | IAS/Mach changeover | SPD/MACH changeover | IAS/Mach at Mach .400 or above | 15 |
+| F/D left / right | Captain / first officer F/D | FD1 / FD2 | Shared F/D | 28 / 30 |
+| Disengage bar | Disconnect both AP channels | FCU AP disconnect | Disconnect AP | 33 |
+| A/T ARM | Toggle A/T arming | Press the FCU A/THR button | Toggle both A/T arm switches | 41 |
 
 **Disengage bar.** Lower the bar to disconnect. Raising it leaves the autopilot disconnected. The profile sends one disconnect command when the bar moves down.
 
@@ -74,6 +77,14 @@ The Airbus column explains how Boeing-labelled controls map to FCU push and pull
 The MCP lamps require at least 15 V on the EFIS supply. HDG SEL can remain lit while VOR LOC is armed. APP replaces VOR LOC when approach is armed. N1 and SPEED require active autothrottle. Both CWS switches control their respective Boeing channels.
 
 The physical VNAV, bank angle selector and intervention buttons are currently unassigned on both profiles.
+
+### 777 notes
+
+- **Autopilot and flight director.** Either CMD button toggles the same autopilot. Both CMD lights follow it. Both F/D switches control one flight director, so the last switch moved sets both F/D lights. Lowering the disengage bar disconnects the AP without latching the cockpit bar.
+- **Autothrottle.** Use A/T ARM to arm both channels, then SPEED to request A/T. The ARM light requires both channels to be armed. SPEED lights when the AFDS reports an active thrust or speed mode.
+- **Speed window.** C/O checks indicated Mach, regardless of the selected target. The window stays blank and the knob is inactive in VNAV ALT and VNAV SPD. In VNAV PTH, use speed intervention in the cockpit to regain manual control.
+- **Vertical wheel.** Press V/S to activate the mode selected in the cockpit. Each step changes V/S by 100 ft/min or FPA by 0.1°. In other pitch modes the window stays blank and the wheel has no effect.
+- **Navigation lights.** LNAV and LOC show armed or active modes. When the glide slope is armed or captured, APP lights and LOC goes out. The two CRS knobs adjust the simulator’s NAV1 and NAV2 radials.
 
 ## Shutdown and timing
 
@@ -95,6 +106,7 @@ The setting is read when the device opens. Accepted values range from 10 to 100 
 | --- | --- |
 | No PAP3 startup message | Check the active data directory and remove duplicate profiles, including numbered copies. The HID name may appear as `Winwing WINCTRL 3N PAP`. A joystick binding message alone does not confirm the HID profile loaded. |
 | Recognized but blank | Check `/sim/aero`, aircraft power, the pause state and competing USB software. On the Airbus, look for `A320 FCU ready` or the preceding status message. |
+| 777 knobs work but mode buttons do nothing | Look for `Missing b777.afds` in the log. Check avionics power and try the same command in the cockpit. |
 | A switch acts twice | Check for duplicate assignments in FlightGear's joystick settings and other panel software. |
 | No A/THR response | Check the Airbus log entry `A/THR before=` and compare the requested state with the cockpit. Check that the physical lever springs back. |
 | Incomplete LCD updates | Try 15 or 30 ms. Collect Nasal errors and HID output errors for report IDs 2 and 240. |
@@ -108,9 +120,9 @@ For a bug report, include the FlightGear version, aircraft variant, switch type,
 
 ## Development
 
-The XML contains two aircraft adapters, `make737YV()` and `makeA320()`. Each exposes control handlers, `readDisplay()` and `readLamps()`. The shared HID code encodes LCD segments, sequences packets and synchronizes brightness and LEDs. Report 240 carries the LCD data. Report 2 controls brightness and annunciators.
+The XML contains three aircraft adapters, `make737YV()`, `makeA320()` and `make777()`. Each exposes control handlers, `readDisplay()` and `readLamps()`. The shared HID code encodes LCD segments, sequences packets and synchronizes brightness and LEDs. Report 240 carries the LCD data. Report 2 controls brightness and annunciators.
 
-Before merging a profile change, check both aircraft. Compare all six windows after rapid knob turns, verify both F/D switches, test AP disconnect on the downward stroke, and check Exit, Cancel and a fresh start. On the Airbus, also test managed previews and signed FPA values.
+Before merging a profile change, check all three aircraft. Compare all six windows after rapid knob turns, verify both F/D switches, test AP disconnect on the downward stroke, and check Exit, Cancel and a fresh start. On the Airbus, also test managed previews and signed FPA values. On the 777, verify three-digit Mach, shared AP and F/D lamps, both A/T channels and the LOC-to-APP lamp transition.
 
 ## Credits and license
 
