@@ -1,0 +1,108 @@
+<?xml version="1.0"?>
+<PropertyList>
+  <name>WINWING PAP3</name>
+  <name>WINWING PAP3 MCP</name>
+  <name>WINWING PAP3-MCP</name>
+  <name>WINCTRL PAP3</name>
+  <name>WINCTRL PAP3 MCP</name>
+  <name>WINWING WINWING PAP3</name>
+  <debug-events type="bool">true</debug-events>
+  <nasal>
+    <open><![CDATA[
+var root = "/input/pap3/";
+var pathAlt = "/it-autoflight/input/alt";
+var supported = func { return getprop("/sim/aero") == "737-800YV"; };
+var adjustALT = func(step) {
+    var a = getprop(pathAlt);
+    print("[PAP3] ALT step ", step);
+    if (supported() and a != nil) {
+        setprop(pathAlt, a+step < 0 ? 0 : (a+step > 49900 ? 49900 : a+step));
+    }
+};
+var lightPAP = func {
+    return chr(15)~chr(191)~chr(0)~chr(0)~chr(3)~chr(73)~chr(1)~chr(255)~chr(0)~chr(0)~chr(0)~chr(0)~chr(0);
+};
+var seqP = 1;
+var phase = 0;
+var snapshot = -1;
+var digitsP = [63,6,91,79,102,109,125,7,127,111];
+var putP = func(b,offset,v) {
+    foreach(var x; v) { b[offset] = x; offset += 1; }
+};
+var renderP = func(b,a) {
+    putP(b,4,[15,191,0,0,2,1,0,0,223,162,80,0,0,176]);
+    var flags = [64,128,1,2,4];
+    for(var i=0;i<5;i+=1) {
+        if(i==4 and a==0) { break; }
+        var m = digitsP[math.fmod(a,10)];
+        a = math.floor(a/10);
+        var pos = i<2 ? 31 : 30;
+        for(var j=0;j<7;j+=1) {
+            if(math.fmod(m,2)==1) { b[pos+24-j*4] += flags[i]; }
+            m = math.floor(m/2);
+        }
+    }
+};
+# One watched change per timer tick. Advance only when FG requests bytes.
+var framePAP = func {
+    var b = [];
+    for(var k=0;k<64;k+=1) { append(b,0); }
+    b[0]=240; b[2]=seqP; b[3]=56;
+    if(phase==0) {
+        b[3]=18;
+        putP(b,4,[15,191,0,0,4,1,0,0,38,204,0,0,0,1,0,0,0,3,0,0]);
+    } elsif(phase==1) {
+        renderP(b,snapshot < 0 ? 0 : snapshot);
+    } elsif(phase==4) {
+        b[3]=42;
+        putP(b,29,[15,191,0,0,3,1,0,0,223,162,80]);
+    }
+    var out = "";
+    for(var i=1;i<64;i+=1) { out = out ~ chr(b[i]); }
+    seqP = seqP==255 ? 1 : seqP+1;
+    phase = phase==4 ? 1 : phase+1;
+    return out;
+};
+var tickP = 0;
+var litP = 0;
+var pumpP = func {
+    if(!supported()) { return; }
+    var a = getprop(pathAlt);
+    if(a==nil) { return; }
+    if(!litP) {
+        litP=1;
+        setprop(root~"light",getprop(root~"light")==1 ? 2 : 1);
+        print("[PAP3] 737-800YV ALT ",a);
+        return;
+    }
+    if(phase==1) {
+        a = math.floor(a+0.5);
+        if(snapshot==a) { return; }
+        snapshot=a;
+        setprop(root~"alt-ft",a);
+        print("[PAP3] LCD ALT ",a);
+    }
+    tickP+=1;
+    setprop(root~"tx",tickP);
+};
+var timerP = maketimer(0.03,pumpP);
+timerP.start();
+print("[PAP3] open ",getprop("/sim/aero"));
+    ]]></open>
+    <close>timerP.stop();</close>
+  </nasal>
+  <event><name>button-23</name><repeatable>false</repeatable>
+    <binding><command>nasal</command><script>adjustALT(-100);</script></binding>
+  </event>
+  <event><name>button-24</name><repeatable>false</repeatable>
+    <binding><command>nasal</command><script>adjustALT(100);</script></binding>
+  </event>
+  <report>
+    <report-id type="int">2</report-id><report-type>output</report-type>
+    <watch>/input/pap3/light</watch><nasal-function>lightPAP</nasal-function>
+  </report>
+  <report>
+    <report-id type="int">240</report-id><report-type>output</report-type>
+    <watch>/input/pap3/tx</watch><nasal-function>framePAP</nasal-function>
+  </report>
+</PropertyList>
