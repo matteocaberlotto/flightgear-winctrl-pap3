@@ -1,81 +1,119 @@
-# FlightGear WINCTRL PAP3 MCP · 1.0
+# FlightGear WINCTRL PAP3 MCP
 
-A native FlightGear HID profile for the **WINCTRL 3N PAP** (4098:BF0F), the **737-800YV** and the **spring-return A/T switch**. One XML file contains the Nasal code, event bindings and USB report definitions. FlightGear handles the panel directly.
+Use one [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) for the **Boeing 737-800YV** and **Airbus A320 family**. FlightGear handles the panel through its native HID subsystem and embedded Nasal. The profile selects the aircraft automatically and synchronizes all six numeric displays with the virtual cockpit.
 
-## Install or upgrade
+**Hardware tested** · WINCTRL 3N PAP (USB `4098:BF0F`) with the spring-return A/T switch, on Windows.
 
-1. Close FlightGear and any other software controlling the panel, including SimAppPro and the optional USB probe.
-2. Copy [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) to the active FlightGear data directory under `Input/HID/WINCTRL/PAP3.xml`. For an upgrade, replace the previous file. Keep backups outside the HID search directories. Check for numbered downloads such as `PAP3 (1).xml`.
-3. Connect the panel, start the [737-800YV](https://github.com/FGMEMBERS/737-800YV) and unpause. Check the log for `[PAP3 1.0] READY interval-ms=15` and then `LED init complete`. The timing value can differ if overridden.
-4. Set altitude to 10000 in the cockpit and turn the hardware knob one step down and back up. Both displays should show 9900 and then 10000.
+[Installation](#installation) · [Knobs and displays](#knobs-and-displays) · [Buttons and switches](#buttons-and-switches) · [Airbus notes](#airbus-notes) · [Troubleshooting](#troubleshooting)
 
-Only the XML is needed to fly. Remove it and restart FlightGear to uninstall. The aircraft adapter requires `/sim/aero` to equal `737-800YV`. Other 737 models may use different autoflight systems.
+## Installation
 
-## Controls
+1. Close FlightGear, SimAppPro and any USB diagnostic tools using the PAP3.
+2. Copy [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) into `Input/HID/WINCTRL/` under your active FlightGear data directory. Create the WINCTRL folder if needed. When upgrading, replace the previous XML and keep backups outside the HID search paths.
+3. Connect the panel, load a supported aircraft and unpause. Power the aircraft's avionics. Look for `[PAP3`, `READY interval-ms=10` and `LED init complete` in the log.
+4. Set 10,000 ft in the cockpit. On the Airbus, select the 100 ft increment. Turn ALT one step down and back up. Both altitude windows should show 9,900 and then 10,000.
 
-| Panel control | Behaviour | FlightGear button numbers |
-| --- | --- | --- |
-| CRS captain / first officer | Independent NAV1 / NAV2 courses, 1° per step | 18–19 / 26–27 |
-| IAS / MACH | 100–330 kt or Mach .20–.90, steps of 1 kt or .01 | 20–21 |
-| C/O | Switch between the aircraft's IAS and Mach targets | 15 |
-| HDG | Heading selector, 1° per step | 22–23 |
-| ALT | 0–49900 ft, 100 ft per step | 24–25 |
-| V/S wheel | −6000 to +8000 ft/min, 100 per step. Display visible in V/S mode | 39–40 |
-| N1 / SPEED / LVL CHG | Aircraft thrust and flight level change commands | 1 / 2 / 4 |
-| HDG SEL / LNAV / VOR LOC / APP | Aircraft lateral and approach commands | 5 / 6 / 7 / 8 |
-| ALT HLD / V/S | Vertical mode selection | 9 / 10 |
-| CMD A / B and CWS A / B | Independent switches | 11 / 13 and 12 / 14 |
-| F/D captain / first officer | ON on press, OFF on release | 28 / 30 |
-| Disengage bar | Lower to disconnect both AP channels. Raising it leaves them disconnected | 32 |
-| A/T ARM | Each upward pulse toggles arming. Spring return is ignored. Disarming clears the A/T request | 41 |
+Only the XML is needed to fly. Remove it and restart FlightGear to uninstall.
 
-Six readouts follow the aircraft's selected values. The 14 annunciators follow simulator properties, including EFIS power (at least 15 V). Leaving a mode or clicking a virtual button can change the LEDs. HDG SEL and armed VOR LOC may coexist. Arming APP replaces VOR LOC. SPEED and N1 require active autothrottle. Turning a knob does not select a mode.
+| Supported aircraft | How the profile identifies it |
+| --- | --- |
+| [737-800YV](https://github.com/FGMEMBERS/737-800YV) | `/sim/aero` must be `737-800YV`. Other 737 models can use different autopilot systems. |
+| [A320 family with Octal450's FCU](https://github.com/legoboyvdlp/A320-family) | The profile accepts the `A320` prefix with or without `FDE/`. It requires the aircraft's `fcu.FCUController` and a powered FCU. Examples include A320-200 CFM/IAE and A320neo CFM/PW. |
 
-**Scope.** No magnetic A/T drive, VNAV, bank angle selector, intervention buttons or F/D master indicators. The initial LED reset clears all 17 annunciator channels. The profile does not command the A/T solenoid.
+## Knobs and displays
 
-## Timing and troubleshooting
+The display follows cockpit changes made with the mouse as well as turns of the physical knobs. Button numbers in the last column are FlightGear HID events.
 
-The timer requests one LCD report per tick. The four reports for one update use a single snapshot. If several values change during transmission, the next cycle picks up the latest settings. At idle, unchanged values generate no additional reports. The timer still polls the aircraft.
+| PAP3 | Boeing 737-800YV | Airbus A320 | Events |
+| --- | --- | --- | --- |
+| Left CRS | NAV1 course | RAD NAV VOR1 course | 18 / 19 |
+| IAS/MACH | 100–330 kt or Mach .20–.90 | SPD/MACH, including managed previews | 20 / 21 |
+| HDG | Heading | HDG or TRK | 22 / 23 |
+| ALT | 100 ft steps, 0–49,900 ft | FCU 100/1,000 ft selector, 100–49,000 ft | 24 / 25 |
+| Right CRS | NAV2 course | RAD NAV VOR2 course | 26 / 27 |
+| V/S wheel | 100 ft/min steps, −6,000 to +8,000 ft/min | V/S in 100 ft/min steps or FPA in 0.1° steps. **Wheel direction is reversed on the Airbus.** | 39 / 40 |
 
-The default interval is 15 ms, down from 30 ms in 0.9.4. Four ticks nominally take 60 ms instead of 120 ms. Frame rate, simulator scheduling and USB handling determine actual latency. To restore the earlier interval, add this launcher argument and restart:
+Speed uses steps of 1 kt or Mach .01. Heading and course knobs use 1° steps. On the Boeing, the V/S window is blank outside V/S mode. On the Airbus, turning the wheel can select V/S or FPA on the first step, just like the aircraft's FCU.
+
+## Buttons and switches
+
+The Airbus column explains how Boeing-labelled controls map to FCU push and pull actions. The aircraft decides whether to accept a request. LEDs follow simulator feedback, so a press may leave a lamp unchanged.
+
+| PAP3 | Boeing 737-800YV | Airbus A320 | Event |
+| --- | --- | --- | --- |
+| N1 | N1 | SPD push — managed speed | 1 |
+| SPEED | SPEED | SPD pull — selected speed | 2 |
+| LVL CHG | Level change | ALT pull — open climb/descent | 4 |
+| HDG SEL | Heading select | HDG pull — selected heading or track | 5 |
+| LNAV | LNAV | HDG push — managed navigation | 6 |
+| VOR LOC | VOR/LOC | LOC | 7 |
+| APP | Approach | APPR | 8 |
+| ALT HLD | Altitude hold | **ALT push — managed climb/descent** | 9 |
+| V/S | Vertical speed | V/S or FPA pull | 10 |
+| CMD A / B | CMD A / B | AP1 / AP2 | 11 / 13 |
+| CWS A | CWS A | HDG–V/S ↔ TRK–FPA | 12 |
+| CWS B | CWS B | V/S or FPA push — level off | 14 |
+| C/O | IAS/Mach changeover | SPD/MACH changeover | 15 |
+| F/D left / right | Captain / first officer F/D | FD1 / FD2 | 28 / 30 |
+| Disengage bar | Disconnect both AP channels | FCU AP disconnect | 33 |
+| A/T ARM | Toggle A/T arming | Press the FCU A/THR button | 41 |
+
+**Disengage bar.** Lower the bar to disconnect. Raising it leaves the autopilot disconnected. The profile sends one disconnect command when the bar moves down.
+
+**A/T ARM.** Each upward pulse toggles the function. The spring return is ignored. On the 737, disarming also clears the autothrottle request. On the A320, the LED follows the aircraft's A/THR output. The profile does not drive the magnetic latch.
+
+### Airbus notes
+
+- **Selected and managed modes.** Dashes indicate a hidden target. Turning a speed or heading knob can display a temporary preview. Use SPEED or HDG SEL to pull, and N1 or LNAV to push. Managed modes depend on the flight plan and FMGC state.
+- **Altitude versus level-off.** ALT HLD sends an Airbus ALT push. For an immediate level-off request use CWS B. The ALT HLD lamp can indicate managed vertical flight, altitude capture or altitude hold.
+- **Courses.** The two CRS knobs set manual VOR courses on the MCDU RAD NAV page. They use `nav[2]` and `nav[3]` and leave the ILS course unchanged.
+- **Indicators.** The left and right MA lights show FD1 and FD2. CWS A indicates TRK/FPA. N1 and SPEED distinguish managed and selected speed. CWS B is a momentary command with no dedicated status light. The LCD and lamps go dark when the FCU is off.
+
+### Boeing notes
+
+The MCP lamps require at least 15 V on the EFIS supply. HDG SEL can remain lit while VOR LOC is armed. APP replaces VOR LOC when approach is armed. N1 and SPEED require active autothrottle. Both CWS switches control their respective Boeing channels.
+
+The physical VNAV, bank angle selector and intervention buttons are currently unassigned on both profiles.
+
+## Shutdown and timing
+
+Use **Esc** or the FlightGear **Exit** menu. The panel starts blanking when the confirmation dialog opens, while HID output is still available. It turns off the indicator brightness and backlights and sends a blank LCD frame. If you cancel, the next dialog change or PAP3 input restores the panel. That input also performs its normal action. A forced exit, crash or shutdown path that bypasses the dialog may leave the panel lit.
+
+The default report interval is **10 ms**. Each LCD update uses four reports from one snapshot. The nominal cycle is 40 ms. Actual latency depends on frame rate, FlightGear scheduling and USB handling. Unchanged values generate no additional display updates.
+
+To try a slower interval, add this launcher argument and restart FlightGear:
 
 ```text
---prop:/input/pap3/interval-ms=30
+--prop:/input/pap3/interval-ms=15
 ```
 
-The device reads the value on open. Use 10–100 ms. Remove the argument to restore the default.
+The setting is read when the device opens. Accepted values range from 10 to 100 ms. Remove the argument to restore 10 ms.
 
-| Symptom | Check |
+## Troubleshooting
+
+| Symptom | What to check |
 | --- | --- |
-| No READY message | Confirm the active data directory, one XML copy and the HID name in the log. The joystick binding message is separate. |
-| READY but no data | Check the aircraft ID, pause state, USB access and competing panel software. |
-| Dark LEDs | Check EFIS power, the virtual MCP and the LED initialization message. |
-| Frozen display or incomplete updates | Retry at 30 ms and collect Nasal errors and HID output errors for IDs 2 and 240. |
-| A/T switch stays physically up | This profile assumes a spring-return switch. A magnetic latch needs a different mapping. |
+| No PAP3 startup message | Check the active data directory and remove duplicate profiles, including numbered copies. The HID name may appear as `Winwing WINCTRL 3N PAP`. A joystick binding message alone does not confirm the HID profile loaded. |
+| Recognized but blank | Check `/sim/aero`, aircraft power, the pause state and competing USB software. On the Airbus, look for `A320 FCU ready` or the preceding status message. |
+| A switch acts twice | Check for duplicate assignments in FlightGear's joystick settings and other panel software. |
+| No A/THR response | Check the Airbus log entry `A/THR before=` and compare the requested state with the cockpit. Check that the physical lever springs back. |
+| Incomplete LCD updates | Try 15 or 30 ms. Collect Nasal errors and HID output errors for report IDs 2 and 240. |
+| Panel stays dark after cancelling Exit | Move a knob one step and back. Look for `restoring panel` in the log. |
 
-## Development and validation
-
-The last hardware-tested baseline before this refactor is [845d253](https://github.com/matteocaberlotto/flightgear-winctrl-pap3/commit/845d2538689a4c072a82ef08c6f0a4474d2a3897). Version 1.0 needs a final hardware check at the new cadence.
-
-- `make737YV()` owns aircraft properties, command handlers, display values and named lamp states. A future adapter can expose the same functions through `profile`.
-- The LCD encoder owns the four shared segment groups, packet sequence and commit cycle. Report 240 carries 63 payload bytes. FlightGear supplies the report ID.
-- Report 2 carries brightness and LED changes. One outstanding payload is kept until the HID callback reads it. Per-step logging is disabled.
-- The XML event numbers follow FlightGear numbering. The standalone probe uses zero-based raw bits.
-
-Run the regression from the repository root with Python 3 and a standalone SimGear Nasal executable (tested with SimGear abe3e7c):
-
-```sh
-python3 tests/smoke.py /path/to/nasal
-```
-
-The test executes the XML's Nasal blocks with mock properties, timers, mode calls and HID callbacks. It exercises all 30 events, both F/D releases, LED transitions, simultaneous changes and sequence rollover. It compares 465 LCD payloads against the baseline SHA-256. It cannot verify FlightGear's HID scheduling, aircraft response or physical latency.
-
-**Hardware check.** Turn ALT and HDG rapidly together, change both courses independently, cross zero in V/S and switch IAS/Mach. Compare final values with the cockpit. Check CMD A/B, APP versus LOC, A/T spring return and both F/D switches. Restart with the panel connected to check for stale LEDs.
+For a bug report, include the FlightGear version, aircraft variant, switch type, relevant `[PAP3` log lines and what changed on the hardware and in the cockpit.
 
 ### Optional diagnostics
 
-`enumerate.py` lists HID devices. `probe.py` writes to the panel, sets LCD brightness and runs a standalone ALT test. Close FlightGear and other panel software first. These tools import `hid` from the optional Python package `hidapi`. Neither is used by the profile.
+[enumerate.py](enumerate.py) lists HID devices. [probe.py](probe.py) is a standalone ALT test that writes to the panel and changes LCD brightness. Close FlightGear and SimAppPro before running it. Both tools use Python 3 and the optional `hidapi` package. Raw USB bit indices used by the probe differ from FlightGear's button numbers.
+
+## Development
+
+The XML contains two aircraft adapters, `make737YV()` and `makeA320()`. Each exposes control handlers, `readDisplay()` and `readLamps()`. The shared HID code encodes LCD segments, sequences packets and synchronizes brightness and LEDs. Report 240 carries the LCD data. Report 2 controls brightness and annunciators.
+
+Before merging a profile change, check both aircraft. Compare all six windows after rapid knob turns, verify both F/D switches, test AP disconnect on the downward stroke, and check Exit, Cancel and a fresh start. On the Airbus, also test managed previews and signed FPA values.
 
 ## Credits and license
 
-The PAP3 report layout and segment mappings are based on [rswilem/winctrl-xplane-plugin](https://github.com/rswilem/winctrl-xplane-plugin). Aircraft behaviour follows the [737-800YV MCP](https://github.com/FGMEMBERS/737-800YV/blob/master/Models/Instruments/autopilot-panel.xml). See [LICENSE](LICENSE) for GPL v3.
+The USB protocol and LCD segment mappings build on [rswilem/winctrl-xplane-plugin](https://github.com/rswilem/winctrl-xplane-plugin). Aircraft references include the [737-800YV MCP](https://github.com/FGMEMBERS/737-800YV/blob/master/Models/Instruments/autopilot-panel.xml), [A320 FCU](https://github.com/legoboyvdlp/A320-family/blob/dev/Nasal/FMGC/FCU.nas) and [A320 RAD NAV page](https://github.com/legoboyvdlp/A320-family/blob/dev/Nasal/MCDU/RADNAV.nas).
+
+Distributed under [GNU GPL v3](LICENSE).
