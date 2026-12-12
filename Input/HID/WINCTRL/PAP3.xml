@@ -10,24 +10,24 @@
     <hid-debug-raw type="bool">false</hid-debug-raw>
     <nasal>
         <open><![CDATA[
-            print("[PAP3 0.3] READY DEC=24 INC=25");
+            print("[PAP3 0.4] READY DEC=24 INC=25");
             var altPath = "/it-autoflight/input/alt";
             var adjustAltitude = func(delta) {
                 var aero = getprop("/sim/aero");
                 if (aero != "737-800YV") {
-                    print("[PAP3 0.3] Expected 737-800YV, /sim/aero = ", aero);
+                    print("[PAP3 0.4] Expected 737-800YV, /sim/aero = ", aero);
                     return;
                 }
                 var alt = getprop(altPath);
                 if (alt == nil) {
-                    print("[PAP3 0.3] ALT property not found: ", altPath);
+                    print("[PAP3 0.4] ALT property not found: ", altPath);
                     return;
                 }
                 alt += delta;
                 if (alt < 0) { alt = 0; }
                 if (alt > 49900) { alt = 49900; }
                 setprop(altPath, alt);
-                print("[PAP3 0.3] ALT = ", getprop(altPath));
+                print("[PAP3 0.4] ALT = ", getprop(altPath));
             };
 
             # FlightGear supplies the report ID. Payloads exclude that byte.
@@ -36,51 +36,78 @@
                 foreach (var x; v) { out = out ~ chr(x); }
                 return out;
             };
-            var papFrames = [
-                [0,1,18,15,191,0,0,4,1,0,0,38,204,0,0,0,1,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,2,56,15,191,0,0,2,1,0,0,223,162,80,0,0,176,0,0,0,0,0,0,0,0,0,0,0,0,3,192,0,0,0,192,0,0,2,0,0,0,3,64,0,0,5,192,0,0,7,128,0,0,3,64,0,0,0,0,0,0,0,0],
-                [0,3,56,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,4,56,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,5,42,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,15,191,0,0,3,1,0,0,223,162,80,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ];
-            var papLabels = ["INIT","ALT 12345","PAD 1","PAD 2","COMMIT"];
-            var papIndex = 0;
+            var seqP = 1;
+            var phase = 0;
+            var snapshot = -1;
+            var digitsP = [63,6,91,79,102,109,125,7,127,111];
+            var putP = func(b,offset,v) {
+                foreach(var x; v) { b[offset] = x; offset += 1; }
+            };
+            var renderP = func(b,a) {
+                putP(b,4,[15,191,0,0,2,1,0,0,223,162,80,0,0,176]);
+                var flags = [64,128,1,2,4];
+                for(var i=0;i<5;i+=1) {
+                    if(i==4 and a==0) { break; }
+                    var m = digitsP[math.fmod(a,10)];
+                    a = math.floor(a/10);
+                    var pos = i<2 ? 31 : 30;
+                    for(var j=0;j<7;j+=1) {
+                        if(math.fmod(m,2)==1) { b[pos+24-j*4] += flags[i]; }
+                        m = math.floor(m/2);
+                    }
+                }
+            };
+            # One watched change per timer tick. Advance only when FG requests bytes.
+            var papLCD = func {
+                var b = [];
+                for(var k=0;k<64;k+=1) { append(b,0); }
+                b[0]=240; b[2]=seqP; b[3]=56;
+                if(phase==0) {
+                    b[3]=18;
+                    putP(b,4,[15,191,0,0,4,1,0,0,38,204,0,0,0,1,0,0,0,3,0,0]);
+                } elsif(phase==1) {
+                    renderP(b,snapshot < 0 ? 0 : snapshot);
+                } elsif(phase==4) {
+                    b[3]=42;
+                    putP(b,29,[15,191,0,0,3,1,0,0,223,162,80]);
+                }
+                var out = "";
+                for(var i=1;i<64;i+=1) { out = out ~ chr(b[i]); }
+                seqP = seqP==255 ? 1 : seqP+1;
+                phase = phase==4 ? 1 : phase+1;
+                return out;
+            };
+
             var papLight = func {
-                print("[PAP3 0.3] prepare ID=2 LCD brightness");
                 return papBytes([15,191,0,0,3,73,1,255,0,0,0,0,0]);
             };
-            var papLCD = func {
-                var i = papIndex;
-                if (i > 4) { i = 4; }
-                var data = papBytes(papFrames[i]);
-                print("[PAP3 0.3] prepare ID=240 seq=", i+1, " ", papLabels[i], " bytes=", size(data));
-                if (papIndex < 5) { papIndex += 1; }
-                return data;
-            };
-            var papRoot = "/input/pap3/";
-            var papTicks = 0;
+            var papLit = 0;
             var papTimer = nil;
+            var triggerP = func(key) {
+                setprop(key, getprop(key)==1 ? 2 : 1);
+            };
             var papPump = func {
                 if (getprop("/sim/aero") != "737-800YV") { return; }
-                papTicks += 1;
-                if (papTicks == 1) {
-                    print("[PAP3 0.3] starting LCD test");
-                    var key = papRoot ~ "light";
-                    setprop(key, getprop(key)==1 ? 2 : 1);
+                if (!papLit) {
+                    papLit = 1;
+                    triggerP("/input/pap3/light");
                     return;
                 }
-                if (papIndex >= 5 or papTicks > 15) {
-                    print("[PAP3 0.3] LCD frames prepared: ", papIndex, "/5");
-                    papTimer.stop();
-                    return;
+                # Keep one snapshot until COMMIT. Pick up the latest value next cycle.
+                if (phase == 1) {
+                    var a = getprop(altPath);
+                    if (a == nil) { return; }
+                    a = math.floor(a+0.5);
+                    if (a < 0 or a > 99999 or a == snapshot) { return; }
+                    snapshot = a;
+                    print("[PAP3 0.4] LCD ALT = ", snapshot);
                 }
-                var trigger = papRoot ~ "tx";
-                setprop(trigger, getprop(trigger)==1 ? 2 : 1);
+                triggerP("/input/pap3/tx");
             };
-            papTimer = maketimer(0.20, papPump);
+            papTimer = maketimer(0.03, papPump);
             papTimer.start();
         ]]></open>
-        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.3] DEVICE DISCONNECTED!");</close>
+        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.4] DEVICE DISCONNECTED!");</close>
     </nasal>
     <event>
         <name>button-24</name>
