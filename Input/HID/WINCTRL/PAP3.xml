@@ -433,7 +433,7 @@
 
             # Read once on device open. 30 ms reproduces the v0.9.4 cadence.
             var intervalMs = getprop("/input/pap3/interval-ms");
-            if (intervalMs == nil or intervalMs < 10 or intervalMs > 100) { intervalMs = 15; }
+            if (intervalMs == nil or intervalMs < 10 or intervalMs > 100) { intervalMs = 10; }
             papTimer = maketimer(intervalMs / 1000.0, papPump);
             papTimer.start();
             print("[PAP3 1.0] READY interval-ms=", intervalMs);
