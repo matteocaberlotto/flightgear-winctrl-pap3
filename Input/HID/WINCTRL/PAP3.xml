@@ -10,34 +10,61 @@
     <hid-debug-raw type="bool">false</hid-debug-raw>
     <nasal>
         <open><![CDATA[
-            print("[PAP3] DEVICE CONNECTED!");
             var altPath = "/it-autoflight/input/alt";
-            var adjustAltitude = func(delta) {
-                var aero = getprop("/sim/aero");
-                if (aero != "737-800YV") {
-                    print("[PAP3] Expected 737-800YV, /sim/aero = ", aero);
+            var decButton = -1;
+            var incButton = -1;
+            print("[PAP3 0.2.1] READY - turn ALT counterclockwise first");
+            var papStep = func(btn) {
+                var a = getprop(altPath);
+                print("[PAP3 0.2.1] button-", btn, " before=", a);
+                if (getprop("/sim/aero") != "737-800YV" or a == nil) {
+                    print("[PAP3 0.2.1] check aircraft ", getprop("/sim/aero"), " and ", altPath);
                     return;
                 }
-                var alt = getprop(altPath);
-                if (alt == nil) {
-                    print("[PAP3] ALT property not found: ", altPath);
+                if (decButton == -1) {
+                    decButton = btn;
+                    print("[PAP3 0.2.1] DEC=", btn, " now turn ALT clockwise");
                     return;
                 }
-                alt += delta;
-                if (alt < 0) { alt = 0; }
-                if (alt > 49900) { alt = 49900; }
-                setprop(altPath, alt);
-                print("[PAP3] ALT = ", getprop(altPath));
+                if (incButton == -1) {
+                    if (btn == decButton) {
+                        print("[PAP3 0.2.1] same button, waiting for clockwise");
+                        return;
+                    }
+                    if (btn != decButton+1 and btn != decButton-1) {
+                        print("[PAP3 0.2.1] unexpected pair, restart with ALT counterclockwise");
+                        decButton = -1;
+                        return;
+                    }
+                    incButton = btn;
+                    print("[PAP3 0.2.1] CAL OK DEC=", decButton, " INC=", incButton);
+                    return;
+                }
+                if (btn != decButton and btn != incButton) { return; }
+                var delta = (btn == decButton) ? -100 : 100;
+                var target = a + delta;
+                if (target < 0) { target = 0; }
+                if (target > 49900) { target = 49900; }
+                setprop(altPath, target);
+                print("[PAP3 0.2.1] button-", btn, " before=", a, " delta=", delta, " target=", target, " after=", getprop(altPath));
             };
         ]]></open>
-        <close>print("[PAP3] DEVICE DISCONNECTED!");</close>
+        <close>print("[PAP3 0.2.1] CLOSED");</close>
     </nasal>
+    <event>
+        <name>button-22</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>papStep(22);</script>
+        </binding>
+    </event>
     <event>
         <name>button-23</name>
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustAltitude(-100);</script>
+            <script>papStep(23);</script>
         </binding>
     </event>
     <event>
@@ -45,7 +72,15 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustAltitude(100);</script>
+            <script>papStep(24);</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-25</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>papStep(25);</script>
         </binding>
     </event>
 </PropertyList>
