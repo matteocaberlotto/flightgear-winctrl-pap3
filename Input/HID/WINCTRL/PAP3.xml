@@ -10,24 +10,39 @@
     <hid-debug-raw type="bool">false</hid-debug-raw>
     <nasal>
         <open><![CDATA[
-            print("[PAP3 0.4] READY DEC=24 INC=25");
+            print("[PAP3 0.5] READY HDG=22/23 ALT=24/25");
             var altPath = "/it-autoflight/input/alt";
             var adjustAltitude = func(delta) {
                 var aero = getprop("/sim/aero");
                 if (aero != "737-800YV") {
-                    print("[PAP3 0.4] Expected 737-800YV, /sim/aero = ", aero);
+                    print("[PAP3 0.5] Expected 737-800YV, /sim/aero = ", aero);
                     return;
                 }
                 var alt = getprop(altPath);
                 if (alt == nil) {
-                    print("[PAP3 0.4] ALT property not found: ", altPath);
+                    print("[PAP3 0.5] ALT property not found: ", altPath);
                     return;
                 }
                 alt += delta;
                 if (alt < 0) { alt = 0; }
                 if (alt > 49900) { alt = 49900; }
                 setprop(altPath, alt);
-                print("[PAP3 0.4] ALT = ", getprop(altPath));
+                print("[PAP3 0.5] ALT = ", getprop(altPath));
+            };
+
+            var hdgPath = "/it-autoflight/input/hdg";
+            var adjustHeading = func(delta) {
+                if (getprop("/sim/aero") != "737-800YV") { return; }
+                var h = getprop(hdgPath);
+                if (h == nil) {
+                    print("[PAP3 0.5] HDG property not found: ", hdgPath);
+                    return;
+                }
+                h = math.floor(h+0.5) + delta;
+                if (h > 360) { h = 1; }
+                if (h < 0) { h = 359; }
+                setprop(hdgPath, h);
+                print("[PAP3 0.5] HDG = ", getprop(hdgPath));
             };
 
             # FlightGear supplies the report ID. Payloads exclude that byte.
@@ -39,11 +54,12 @@
             var seqP = 1;
             var phase = 0;
             var snapshot = -1;
+            var hdgSnapshot = -1;
             var digitsP = [63,6,91,79,102,109,125,7,127,111];
             var putP = func(b,offset,v) {
                 foreach(var x; v) { b[offset] = x; offset += 1; }
             };
-            var renderP = func(b,a) {
+            var renderP = func(b,a,h) {
                 putP(b,4,[15,191,0,0,2,1,0,0,223,162,80,0,0,176]);
                 var flags = [64,128,1,2,4];
                 for(var i=0;i<5;i+=1) {
@@ -56,6 +72,16 @@
                         m = math.floor(m/2);
                     }
                 }
+                # G1 bits 4..6 hold HDG alongside ALT bits 0..2.
+                if (h < 0) { return; }
+                foreach (var flag; [16,32,64]) {
+                    var mask = digitsP[math.fmod(h,10)];
+                    h = math.floor(h/10);
+                    for(var row=0;row<7;row+=1) {
+                        if(math.fmod(mask,2)==1) { b[54-row*4] += flag; }
+                        mask = math.floor(mask/2);
+                    }
+                }
             };
             # One watched change per timer tick. Advance only when FG requests bytes.
             var papLCD = func {
@@ -66,7 +92,7 @@
                     b[3]=18;
                     putP(b,4,[15,191,0,0,4,1,0,0,38,204,0,0,0,1,0,0,0,3,0,0]);
                 } elsif(phase==1) {
-                    renderP(b,snapshot < 0 ? 0 : snapshot);
+                    renderP(b,snapshot < 0 ? 0 : snapshot, hdgSnapshot);
                 } elsif(phase==4) {
                     b[3]=42;
                     putP(b,29,[15,191,0,0,3,1,0,0,223,162,80]);
@@ -98,17 +124,41 @@
                     var a = getprop(altPath);
                     if (a == nil) { return; }
                     a = math.floor(a+0.5);
-                    if (a < 0 or a > 99999 or a == snapshot) { return; }
+                    if (a < 0 or a > 99999) { return; }
+                    var h = getprop(hdgPath);
+                    if (h == nil or h < 0 or h > 360) {
+                        h = -1;
+                    } else {
+                        h = math.floor(h+0.5);
+                    }
+                    if (a == snapshot and h == hdgSnapshot) { return; }
+                    hdgSnapshot = h;
                     snapshot = a;
-                    print("[PAP3 0.4] LCD ALT = ", snapshot);
+                    print("[PAP3 0.5] LCD ALT = ", snapshot, " HDG = ", hdgSnapshot);
                 }
                 triggerP("/input/pap3/tx");
             };
             papTimer = maketimer(0.03, papPump);
             papTimer.start();
         ]]></open>
-        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.4] DEVICE DISCONNECTED!");</close>
+        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.5] DEVICE DISCONNECTED!");</close>
     </nasal>
+    <event>
+        <name>button-22</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>adjustHeading(-1);</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-23</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>adjustHeading(1);</script>
+        </binding>
+    </event>
     <event>
         <name>button-24</name>
         <repeatable type="bool">false</repeatable>
