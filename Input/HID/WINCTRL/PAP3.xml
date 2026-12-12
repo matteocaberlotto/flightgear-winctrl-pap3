@@ -10,24 +10,24 @@
     <hid-debug-raw type="bool">false</hid-debug-raw>
     <nasal>
         <open><![CDATA[
-            print("[PAP3 0.5] READY HDG=22/23 ALT=24/25");
+            print("[PAP3 0.6] READY SPD=20/21 HDG=22/23 ALT=24/25");
             var altPath = "/it-autoflight/input/alt";
             var adjustAltitude = func(delta) {
                 var aero = getprop("/sim/aero");
                 if (aero != "737-800YV") {
-                    print("[PAP3 0.5] Expected 737-800YV, /sim/aero = ", aero);
+                    print("[PAP3 0.6] Expected 737-800YV, /sim/aero = ", aero);
                     return;
                 }
                 var alt = getprop(altPath);
                 if (alt == nil) {
-                    print("[PAP3 0.5] ALT property not found: ", altPath);
+                    print("[PAP3 0.6] ALT property not found: ", altPath);
                     return;
                 }
                 alt += delta;
                 if (alt < 0) { alt = 0; }
                 if (alt > 49900) { alt = 49900; }
                 setprop(altPath, alt);
-                print("[PAP3 0.5] ALT = ", getprop(altPath));
+                print("[PAP3 0.6] ALT = ", getprop(altPath));
             };
 
             var hdgPath = "/it-autoflight/input/hdg";
@@ -35,14 +35,44 @@
                 if (getprop("/sim/aero") != "737-800YV") { return; }
                 var h = getprop(hdgPath);
                 if (h == nil) {
-                    print("[PAP3 0.5] HDG property not found: ", hdgPath);
+                    print("[PAP3 0.6] HDG property not found: ", hdgPath);
                     return;
                 }
                 h = math.floor(h+0.5) + delta;
                 if (h > 360) { h = 1; }
                 if (h < 0) { h = 359; }
                 setprop(hdgPath, h);
-                print("[PAP3 0.5] HDG = ", getprop(hdgPath));
+                print("[PAP3 0.6] HDG = ", getprop(hdgPath));
+            };
+
+            var modePath = "/it-autoflight/input/kts-mach";
+            var iasPath = "/it-autoflight/input/spd-kts";
+            var machPath = "/it-autoflight/input/spd-mach";
+            # Integer knots or hundredths of Mach, both for editing and display.
+            var readSpeed = func(mode) {
+                if (mode == nil) { return -1; }
+                var v = getprop(mode ? machPath : iasPath);
+                if (v == nil) { return -1; }
+                var n = math.floor(v * (mode ? 100 : 1) + 0.5);
+                if (n < 0 or n > (mode ? 99 : 999)) { return -1; }
+                return n;
+            };
+            var adjustSpeed = func(delta) {
+                if (getprop("/sim/aero") != "737-800YV") { return; }
+                var mode = getprop(modePath);
+                var n = readSpeed(mode);
+                if (n < 0) {
+                    print("[PAP3 0.6] Check kts-mach, spd-kts and spd-mach");
+                    return;
+                }
+                n += delta;
+                var lo = mode ? 20 : 100;
+                var hi = mode ? 90 : 330;
+                if (n < lo) { n = lo; }
+                if (n > hi) { n = hi; }
+                var path = mode ? machPath : iasPath;
+                setprop(path, mode ? n / 100.0 : n);
+                print("[PAP3 0.6] ", path, " = ", getprop(path));
             };
 
             # FlightGear supplies the report ID. Payloads exclude that byte.
@@ -55,6 +85,8 @@
             var phase = 0;
             var snapshot = -1;
             var hdgSnapshot = -1;
+            var speedSnapshot = -1;
+            var machSnapshot = 0;
             var digitsP = [63,6,91,79,102,109,125,7,127,111];
             var putP = func(b,offset,v) {
                 foreach(var x; v) { b[offset] = x; offset += 1; }
@@ -83,6 +115,20 @@
                     }
                 }
             };
+            # G0 bits 0..2. Decimal point at absolute offset 0x19.
+            var renderSpeed = func(b,n,mach) {
+                if (n < 0) { return; }
+                if (mach) { b[25] += 4; }
+                foreach (var bit; [1,2,4]) {
+                    if (bit == 4 and (mach or n == 0)) { break; }
+                    var mask = digitsP[math.fmod(n,10)];
+                    n = math.floor(n/10);
+                    for (var row=0; row<7; row+=1) {
+                        if (math.fmod(mask,2)==1) { b[53-row*4] += bit; }
+                        mask = math.floor(mask/2);
+                    }
+                }
+            };
             # One watched change per timer tick. Advance only when FG requests bytes.
             var papLCD = func {
                 var b = [];
@@ -93,6 +139,7 @@
                     putP(b,4,[15,191,0,0,4,1,0,0,38,204,0,0,0,1,0,0,0,3,0,0]);
                 } elsif(phase==1) {
                     renderP(b,snapshot < 0 ? 0 : snapshot, hdgSnapshot);
+                    renderSpeed(b,speedSnapshot,machSnapshot);
                 } elsif(phase==4) {
                     b[3]=42;
                     putP(b,29,[15,191,0,0,3,1,0,0,223,162,80]);
@@ -131,18 +178,39 @@
                     } else {
                         h = math.floor(h+0.5);
                     }
-                    if (a == snapshot and h == hdgSnapshot) { return; }
+                    var mode = getprop(modePath);
+                    var speed = readSpeed(mode);
+                    var mach = mode ? 1 : 0;
+                    if (a == snapshot and h == hdgSnapshot and speed == speedSnapshot and mach == machSnapshot) { return; }
+                    speedSnapshot = speed;
+                    machSnapshot = mach;
                     hdgSnapshot = h;
                     snapshot = a;
-                    print("[PAP3 0.5] LCD ALT = ", snapshot, " HDG = ", hdgSnapshot);
+                    print("[PAP3 0.6] LCD ALT = ", snapshot, " HDG = ", hdgSnapshot, " SPD = ", speed, " MACH = ", mach);
                 }
                 triggerP("/input/pap3/tx");
             };
             papTimer = maketimer(0.03, papPump);
             papTimer.start();
         ]]></open>
-        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.5] DEVICE DISCONNECTED!");</close>
+        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.6] DEVICE DISCONNECTED!");</close>
     </nasal>
+    <event>
+        <name>button-20</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>adjustSpeed(-1);</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-21</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>adjustSpeed(1);</script>
+        </binding>
+    </event>
     <event>
         <name>button-22</name>
         <repeatable type="bool">false</repeatable>
