@@ -18,7 +18,7 @@
                     if (!supported()) { return; }
                     var alt = getprop(altPath);
                     if (alt == nil) {
-                        print("[PAP3 1.3.0] ALT property not found: ", altPath);
+                        print("[PAP3 1.4.0-alpha1] ALT property not found: ", altPath);
                         return;
                     }
                     alt += delta;
@@ -32,7 +32,7 @@
                     if (!supported()) { return; }
                     var h = getprop(hdgPath);
                     if (h == nil) {
-                        print("[PAP3 1.3.0] HDG property not found: ", hdgPath);
+                        print("[PAP3 1.4.0-alpha1] HDG property not found: ", hdgPath);
                         return;
                     }
                     h = math.floor(h+0.5) + delta;
@@ -58,7 +58,7 @@
                     var mode = getprop(modePath);
                     var n = readSpeed(mode);
                     if (n < 0) {
-                        print("[PAP3 1.3.0] Check kts-mach, spd-kts and spd-mach");
+                        print("[PAP3 1.4.0-alpha1] Check kts-mach, spd-kts and spd-mach");
                         return;
                     }
                     n += delta;
@@ -76,7 +76,7 @@
                     if (!supported()) { return; }
                     var v = getprop(vsPath);
                     if (v == nil) {
-                        print("[PAP3 1.3.0] Missing ", vsPath);
+                        print("[PAP3 1.4.0-alpha1] Missing ", vsPath);
                         return;
                     }
                     v += delta;
@@ -96,7 +96,7 @@
                     if (!supported()) { return; }
                     var c = readCourse(side);
                     if (c < 0) {
-                        print("[PAP3 1.3.0] Invalid course: ", coursePaths[side]);
+                        print("[PAP3 1.4.0-alpha1] Invalid course: ", coursePaths[side]);
                         return;
                     }
                     setprop(coursePaths[side], math.fmod(c+delta+360,360));
@@ -108,7 +108,7 @@
                     var path = "/it-autoflight/input/ap" ~ channel;
                     var current = getprop(path);
                     if (current == nil) {
-                        print("[PAP3 1.3.0] Missing ", path);
+                        print("[PAP3 1.4.0-alpha1] Missing ", path);
                         return;
                     }
                     setprop(path, current ? 0 : 1);
@@ -142,7 +142,7 @@
                     if (contains(globals, "itaf") and contains(itaf, name)) {
                         itaf[name]();
                     } else {
-                        print("[PAP3 1.3.0] Missing itaf.", name);
+                        print("[PAP3 1.4.0-alpha1] Missing itaf.", name);
                     }
                 };
 
@@ -151,7 +151,7 @@
                     if (!supported()) { return; }
                     var mode = getprop(modePath);
                     if (mode == nil) {
-                        print("[PAP3 1.3.0] Missing ", modePath);
+                        print("[PAP3 1.4.0-alpha1] Missing ", modePath);
                         return;
                     }
                     setprop(modePath, mode ? 0 : 1);
@@ -261,7 +261,7 @@
                     }
                     if (status != lastStatus) {
                         lastStatus = status;
-                        print("[PAP3 1.3.0] A320 ",status," ALT=",getprop(altPath));
+                        print("[PAP3 1.4.0-alpha1] A320 ",status," ALT=",getprop(altPath));
                     }
                     return status == "FCU ready";
                 };
@@ -339,10 +339,10 @@
                 var runFCU = func(action) {
                     if (!ready()) { return; }
                     if (!contains(fcu.FCUController, action)) {
-                        print("[PAP3 1.3.0] Missing FCU action ",action);
+                        print("[PAP3 1.4.0-alpha1] Missing FCU action ",action);
                         return;
                     }
-                    print("[PAP3 1.3.0] FCU ",action);
+                    print("[PAP3 1.4.0-alpha1] FCU ",action);
                     # Dot calls bind Nasal me to the FCU controller.
                     var ctrl = fcu.FCUController;
                     if (action == "AP1") { ctrl.AP1(); }
@@ -378,7 +378,7 @@
                     if (!ready()) { return; }
                     var before = getprop(outputRoot ~ "athr");
                     runFCU("ATHR");
-                    print("[PAP3 1.3.0] A/THR before=",before,
+                    print("[PAP3 1.4.0-alpha1] A/THR before=",before,
                           " request=",getprop(inputRoot ~ "athr"));
                 };
                 var changeOver = func { runFCU("IASMach"); };
@@ -536,7 +536,7 @@
                     if (!supported() or pair==nil) { return; }
                     var aircraft = globals[module];
                     if (aircraft==nil or aircraft["afds"]==nil) {
-                        print("[PAP3 1.3.0] Missing ",module,".afds for ",key);
+                        print("[PAP3 1.4.0-alpha1] Missing ",module,".afds for ",key);
                         return;
                     }
                     aircraft.afds.input(pair[0],pair[1]);
@@ -582,6 +582,209 @@
             var tripleSeven = makeAFDS("b777");
             var b757Profile = makeAFDS("Boeing757");
             var b767Profile = makeAFDS("b767");
+            # KAP140 controls adapted from flightgear-logitech-multi-panel.
+            var makeKap140 = func {
+                # The C172P and C182S KAP140 share the lowercase property tree.
+                var kap140Path = "/autopilot/kap140/";
+                var cessnaAltitude = "/autopilot/internal/target-altitude";
+                var cessnaVerticalSpeed = "/autopilot/internal/target-climb-rate";
+                var cessnaHeading = "/autopilot/settings/heading-bug-deg";
+                var cessnaCourse = "/instrumentation/nav[0]/radials/selected-deg";
+
+                var isC182SKap140 = func() {
+                    return contains(globals, "c182s")
+                        and getprop(kap140Path ~ "event/button-ap") != nil
+                        and getprop(kap140Path ~ "panel/state") != nil;
+                };
+
+                var isCessnaKap140 = func() {
+                    return isC182SKap140()
+                        or (contains(globals, "c172p")
+                            and getprop(kap140Path ~ "config/model") == 3
+                            and getprop(kap140Path ~ "panel/state") != nil);
+                };
+
+                var cessnaCanSetVS = func() {
+                    return getprop(kap140Path ~ "panel/state") == 6
+                        and getprop(kap140Path ~ "settings/vertical-mode") == 1;
+                };
+
+                var nav2 = "/instrumentation/nav[1]/radials/selected-deg";
+                var limitK = func(v,lo,hi) { return v<lo ? lo : (v>hi ? hi : v); };
+                var adjustCessnaKap140 = func(status, direction) {
+                    var state = getprop(kap140Path ~ "panel/state");
+                    if (status == "ALT" and state == 4 and isC182SKap140()) {
+                        # A native knob event clears the initial barometer prompt.
+                        setprop(kap140Path ~ "event/knob-inner", direction);
+                    } elsif (status == "ALT" and state >= 5) {
+                        var altitude = getprop(cessnaAltitude);
+                        if (altitude == nil) { return; }
+                        setprop(cessnaAltitude, limitK(altitude + 100 * direction, -1000, 35000));
+                        if (state == 6 and getprop(kap140Path ~ "settings/vertical-arm") == 0) {
+                            setprop(kap140Path ~ "settings/vertical-arm", 2);
+                        }
+                    } elsif (status == "VS" and cessnaCanSetVS()) {
+                        var vs = getprop(cessnaVerticalSpeed);
+                        if (vs == nil) { return; }
+                        var adjusted = limitK(vs + 100 * direction, -2000, 2000);
+                        setprop(cessnaVerticalSpeed, adjusted);
+                        setprop(kap140Path ~ "panel/fpm-old", adjusted);
+                        setprop(kap140Path ~ "panel/fpm-timer", getprop("/sim/time/elapsed-sec"));
+                    } elsif (status == "HDG" or status == "CRS" or status == "CRS2") {
+                        var path = status == "HDG" ? cessnaHeading : (status=="CRS2" ? nav2 : cessnaCourse);
+                        var angle = getprop(path);
+                        if (angle == nil and status == "HDG") {
+                            angle = getprop("/orientation/heading-magnetic-deg");
+                        }
+                        if (angle == nil) { return; }
+                        angle = math.floor(angle+0.5) + direction;
+                        if (angle >= 360) { angle -= 360; }
+                        if (angle < 0) { angle += 360; }
+                        setprop(path, angle);
+                    }
+                };
+
+                var setCessnaApButton = func(pressed) {
+                    if (isC182SKap140()) {
+                        setprop(kap140Path ~ "event/button-ap", pressed);
+                        return;
+                    }
+                    var button = kap140Path ~ "panel/button-ap";
+                    if (!pressed) { setprop(button, 0); return; }
+                    var state = getprop(kap140Path ~ "panel/state");
+                    if (state < 5 or getprop(kap140Path ~ "roll-axis-fail")
+                        or getprop(kap140Path ~ "pitch-axis-fail")) { return; }
+                    setprop(kap140Path ~ "panel/state-old", state);
+                    var rate = getprop("/autopilot/internal/vert-speed-fpm");
+                    if (rate != nil) { setprop(cessnaVerticalSpeed, rate); }
+                    setprop(button, getprop("/sim/time/elapsed-sec"));
+                };
+
+                var setCessnaModeButton = func(mode, pressed) {
+                    if (isC182SKap140()) {
+                        var button = kap140Path ~ "event/button-" ~ (mode == "vs" ? "alt" : mode);
+                        # ALT and VS share a cockpit toggle.
+                        var vertical = getprop(kap140Path ~ "settings/vertical-mode");
+                        if (pressed and mode == "alt" and vertical != 1) { return; }
+                        if (pressed and mode == "vs" and vertical != 2) { return; }
+                        if (getprop(button) != pressed) { setprop(button, pressed); }
+                        return;
+                    }
+
+                    # Reproduce the operational mode changes of the C172P cockpit XML.
+                    var button = kap140Path ~ "panel/button-" ~ (mode == "vs" ? "alt" : mode);
+                    if (!pressed) { setprop(button, 0); return; }
+                    if (getprop(kap140Path ~ "panel/state") != 6) { return; }
+                    var settings = kap140Path ~ "settings/";
+                    var panel = kap140Path ~ "panel/";
+                    var now = getprop("/sim/time/elapsed-sec");
+                    var vertical = getprop(settings ~ "vertical-mode");
+                    if (mode == "alt" and vertical != 1) { return; }
+                    if (mode == "vs" and vertical != 2) { return; }
+                    if (mode == "alt") {
+                        var pressure = getprop("/systems/static-pressure-inhg-selected");
+                        if (pressure == nil or pressure <= 0) { return; }
+                        setprop(button, now);
+                        setprop(settings ~ "vertical-mode", 2);
+                        setprop(panel ~ "gs-timer", 0);
+                        setprop("/autopilot/internal/target-pressure", pressure);
+                        return;
+                    } elsif (mode == "vs") {
+                        setprop(button, now);
+                        setprop(settings ~ "vertical-mode", 1);
+                        setprop(panel ~ "gs-timer", 0);
+                        setprop("/autopilot/internal/target-pressure", 0);
+                        return;
+                    }
+                    setprop(button, now);
+                    var lateral = getprop(settings ~ "lateral-mode");
+                    var armed = getprop(settings ~ "lateral-arm");
+                    var fromHdg = getprop(settings ~ "from-hdg");
+                    if (mode == "hdg") {
+                        if (lateral == 2 and armed < 3) { lateral = 1; }
+                        elsif (lateral == 1 and armed < 3) { lateral = 2; }
+                        elsif (lateral > 2 and lateral < 6) { lateral = fromHdg ? 2 : 1; }
+                        setprop(settings ~ "lateral-mode", lateral);
+                        if (lateral < 3) { setprop(settings ~ "from-hdg", 0); }
+                        setprop(settings ~ "lateral-arm", 0);
+                        setprop("/autopilot/internal/target-roll-deg", 0);
+                        setprop("/autopilot/internal/target-intercept-angle", 0);
+                        setprop(panel ~ "hdg-timer", 0);
+                    } else {
+                        var target = mode == "nav" ? 3 : (mode == "apr" ? 4 : 5);
+                        if (lateral != target) {
+                            armed = armed == target ? 0 : target;
+                            setprop(settings ~ "lateral-arm", armed);
+                        }
+                        if (!getprop(kap140Path ~ "config/hsi-installed")) {
+                            if (armed == target and lateral == 2) { setprop(settings ~ "from-hdg", 1); }
+                            elsif (armed == 0) { setprop(settings ~ "from-hdg", 0); }
+                            if (armed == target) { setprop(panel ~ "hdg-timer", now); }
+                        }
+                        if (armed == 0) { setprop(panel ~ "hdg-timer", 0); }
+                    }
+                    setprop(panel ~ "nav-timer", 0);
+                };
+
+                var angle = func(path) {
+                    var v = getprop(path);
+                    if (v==nil or v<0 or v>360) { return -1; }
+                    return math.floor(v+0.5);
+                };
+                var settings = kap140Path ~ "settings/";
+                var engaged = func { return getprop(kap140Path ~ "panel/state")==6; };
+                var display = func {
+                    var a = getprop(cessnaAltitude);
+                    var v = getprop(cessnaVerticalSpeed);
+                    return {
+                        alt:getprop(kap140Path ~ "panel/state")>=5 and a!=nil and a>=0 and a<=35000 ? math.floor(a+0.5) : -1,
+                        hdg:angle(cessnaHeading), speed:-1, mach:0,
+                        vs:cessnaCanSetVS() and v!=nil and math.abs(v)<=9999 ? math.floor(v+0.5) : nil,
+                        left:angle(cessnaCourse), right:angle(nav2)
+                    };
+                };
+                var lamps = func {
+                    if (!engaged()) { return {}; }
+                    var l = getprop(settings ~ "lateral-mode");
+                    var a = getprop(settings ~ "lateral-arm");
+                    var v = getprop(settings ~ "vertical-mode");
+                    return {cmdA:1,cmdB:1,hdgSel:l==2,lnav:l==3 or a==3,app:l==4 or a==4,
+                        vorLoc:l==5 or a==5, altHold:v==2,vs:v==1,
+                        lvlChg:isC182SKap140() and getprop(settings ~ "vertical-arm")==2};
+                };
+                var buttons = {buttonHDG:"hdg",buttonLNAV:"nav",buttonAPPR:"apr",buttonVORLOC:"rev",
+                               buttonALT:"alt",buttonVS:"vs",buttonLVLCH:"arm"};
+                var held = {};
+                var keyEvent = func(key,on) {
+                    if (!isCessnaKap140()) { return; }
+                    if (on) {
+                        if (key=="disc" and !engaged()) { return; }
+                        held[key]=1;
+                    } elsif (!held[key]) { return; }
+                    else { held[key]=0; }
+                    if (key=="apA" or key=="apB" or key=="disc") { setCessnaApButton(on); return; }
+                    var mode = buttons[key];
+                    if (mode==nil or (mode=="arm" and !isC182SKap140())) { return; }
+                    setCessnaModeButton(mode,on);
+                };
+                var moveKnob = func(k,d) {
+                    if (isCessnaKap140()) { adjustCessnaKap140(k,d); }
+                };
+                var ignore = func {};
+                return {
+                    supported:isCessnaKap140, readDisplay:display, readLamps:lamps,
+                    adjustHeading:func(d) { moveKnob("HDG",d); },
+                    adjustAltitude:func(d) { moveKnob("ALT",d/100); },
+                    adjustVS:func(d) { moveKnob("VS",d/100); },
+                    adjustCourse:func(side,d) { moveKnob(side ? "CRS2" : "CRS",d); },
+                    pressMode:func(k) { keyEvent(k,1); },
+                    toggleCmd:func(n) { keyEvent(n==1 ? "apA" : "apB",1); },
+                    disconnectBar:func { keyEvent("disc",1); },
+                    release:func(k) { keyEvent(k,0); },
+                    adjustSpeed:ignore,changeOver:ignore,toggleCWS:ignore,setFD:ignore,toggleArm:ignore
+                };
+            };
+            var cessna = makeKap140();
             var boeing = make737YV();
             var airbus = makeA320();
             var profile = boeing;
@@ -795,7 +998,7 @@
                 if (lightStage == 19) {
                     lightStage = 20;
                     sendLight(2,255);
-                    print("[PAP3 1.3.0] LED init complete");
+                    print("[PAP3 1.4.0-alpha1] LED init complete");
                 }
             };
 
@@ -817,7 +1020,7 @@
                 frame = {alt:-1,hdg:-1,speed:-1,mach:0,vs:nil,left:-1,right:-1};
                 phase = 1;
                 triggerP("/input/pap3/tx");
-                print("[PAP3 1.3.0] blackout requested");
+                print("[PAP3 1.4.0-alpha1] blackout requested");
             };
             var darkLED = func { return papBytes([15,191,0,0,3,73,2,0,0,0,0,0,0]); };
             var darkPanel = func { return papBytes([15,191,0,0,3,73,0,0,0,0,0,0,0]); };
@@ -829,7 +1032,7 @@
                 foreach (var label; ledNames) { ledLast[label] = 0; }
                 phase = 0;
                 fresh = 1;
-                print("[PAP3 1.3.0] restoring panel");
+                print("[PAP3 1.4.0-alpha1] restoring panel");
             };
             var dialogWatch = setlistener(dialogKey,func {
                 if (getprop(dialogKey) == "exit") { parkPanel(); }
@@ -849,11 +1052,13 @@
                 var currentAero = getprop("/sim/aero");
                 if (currentAero != lastAero) {
                     lastAero = currentAero;
-                    print("[PAP3 1.3.0] aero=",currentAero);
+                    print("[PAP3 1.4.0-alpha1] aero=",currentAero);
                 }
                 # Aircraft code can load after the HID device opens.
                 if (!profile.supported()) {
-                    if (airbus.supported()) {
+                    if (cessna.supported()) {
+                        profile = cessna;
+                    } elsif (airbus.supported()) {
                         profile = airbus;
                     } elsif (b757Profile.supported()) {
                         profile = b757Profile;
@@ -867,7 +1072,7 @@
                         return;
                     }
                     fresh = 1;
-                    print("[PAP3 1.3.0] profile ", getprop("/sim/aero"));
+                    print("[PAP3 1.4.0-alpha1] profile ", getprop("/sim/aero"));
                 }
                 var firstTick = lightStage == 0;
                 updateLights();
@@ -881,13 +1086,13 @@
             if (intervalMs == nil or intervalMs < 10 or intervalMs > 100) { intervalMs = 10; }
             papTimer = maketimer(intervalMs / 1000.0, papPump);
             papTimer.start();
-            print("[PAP3 1.3.0] READY interval-ms=", intervalMs);
+            print("[PAP3 1.4.0-alpha1] READY interval-ms=", intervalMs);
         ]]></open>
         <close><![CDATA[
             if (papTimer != nil) { papTimer.stop(); }
             removelistener(dialogWatch);
             removelistener(exitWatch);
-            print("[PAP3 1.3.0] DEVICE DISCONNECTED!");
+            print("[PAP3 1.4.0-alpha1] DEVICE DISCONNECTED!");
         ]]></close>
     </nasal>
     <event>
@@ -993,6 +1198,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.toggleCmd(1);</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("apA"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-5</name>
@@ -1001,6 +1212,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.pressMode("buttonHDG");</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("buttonHDG"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-6</name>
@@ -1009,6 +1226,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.pressMode("buttonLNAV");</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("buttonLNAV"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-7</name>
@@ -1017,6 +1240,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.pressMode("buttonVORLOC");</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("buttonVORLOC"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-8</name>
@@ -1025,6 +1254,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.pressMode("buttonAPPR");</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("buttonAPPR"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-13</name>
@@ -1033,6 +1268,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.toggleCmd(2);</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("apB"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-1</name>
@@ -1057,6 +1298,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.pressMode("buttonLVLCH");</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("buttonLVLCH"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-9</name>
@@ -1065,6 +1312,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.pressMode("buttonALT");</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("buttonALT"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-10</name>
@@ -1073,6 +1326,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.pressMode("buttonVS");</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("buttonVS"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-15</name>
@@ -1133,6 +1392,12 @@
             <command>nasal</command>
             <script>resumePanel(); profile.disconnectBar();</script>
         </binding>
+        <mod-up>
+            <binding>
+                <command>nasal</command>
+                <script>if (profile["release"] != nil) { profile.release("disc"); }</script>
+            </binding>
+        </mod-up>
     </event>
     <event>
         <name>button-41</name>
