@@ -10,24 +10,24 @@
     <hid-debug-raw type="bool">false</hid-debug-raw>
     <nasal>
         <open><![CDATA[
-            print("[PAP3 0.9] READY CMD-A=11 CRS-L=18/19 CRS-R=26/27 SPD=20/21 HDG=22/23 ALT=24/25 VS=39/40");
+            print("[PAP3 0.9.1] READY CMD-A=11 CRS-L=18/19 CRS-R=26/27 SPD=20/21 HDG=22/23 ALT=24/25 VS=39/40");
             var altPath = "/it-autoflight/input/alt";
             var adjustAltitude = func(delta) {
                 var aero = getprop("/sim/aero");
                 if (aero != "737-800YV") {
-                    print("[PAP3 0.9] Expected 737-800YV, /sim/aero = ", aero);
+                    print("[PAP3 0.9.1] Expected 737-800YV, /sim/aero = ", aero);
                     return;
                 }
                 var alt = getprop(altPath);
                 if (alt == nil) {
-                    print("[PAP3 0.9] ALT property not found: ", altPath);
+                    print("[PAP3 0.9.1] ALT property not found: ", altPath);
                     return;
                 }
                 alt += delta;
                 if (alt < 0) { alt = 0; }
                 if (alt > 49900) { alt = 49900; }
                 setprop(altPath, alt);
-                print("[PAP3 0.9] ALT = ", getprop(altPath));
+                print("[PAP3 0.9.1] ALT = ", getprop(altPath));
             };
 
             var hdgPath = "/it-autoflight/input/hdg";
@@ -35,14 +35,14 @@
                 if (getprop("/sim/aero") != "737-800YV") { return; }
                 var h = getprop(hdgPath);
                 if (h == nil) {
-                    print("[PAP3 0.9] HDG property not found: ", hdgPath);
+                    print("[PAP3 0.9.1] HDG property not found: ", hdgPath);
                     return;
                 }
                 h = math.floor(h+0.5) + delta;
                 if (h > 360) { h = 1; }
                 if (h < 0) { h = 359; }
                 setprop(hdgPath, h);
-                print("[PAP3 0.9] HDG = ", getprop(hdgPath));
+                print("[PAP3 0.9.1] HDG = ", getprop(hdgPath));
             };
 
             var modePath = "/it-autoflight/input/kts-mach";
@@ -62,7 +62,7 @@
                 var mode = getprop(modePath);
                 var n = readSpeed(mode);
                 if (n < 0) {
-                    print("[PAP3 0.9] Check kts-mach, spd-kts and spd-mach");
+                    print("[PAP3 0.9.1] Check kts-mach, spd-kts and spd-mach");
                     return;
                 }
                 n += delta;
@@ -72,7 +72,7 @@
                 if (n > hi) { n = hi; }
                 var path = mode ? machPath : iasPath;
                 setprop(path, mode ? n / 100.0 : n);
-                print("[PAP3 0.9] ", path, " = ", getprop(path));
+                print("[PAP3 0.9.1] ", path, " = ", getprop(path));
             };
 
             var vsPath = "/it-autoflight/input/vs";
@@ -81,14 +81,14 @@
                 if (getprop("/sim/aero") != "737-800YV") { return; }
                 var v = getprop(vsPath);
                 if (v == nil) {
-                    print("[PAP3 0.9] Missing ", vsPath);
+                    print("[PAP3 0.9.1] Missing ", vsPath);
                     return;
                 }
                 v += delta;
                 if (v < -6000) { v = -6000; }
                 if (v > 8000) { v = 8000; }
                 setprop(vsPath, v);
-                print("[PAP3 0.9] VS = ", getprop(vsPath), " vert = ", getprop(vertPath));
+                print("[PAP3 0.9.1] VS = ", getprop(vsPath), " vert = ", getprop(vertPath));
             };
 
             var coursePaths = ["/instrumentation/nav[0]/radials/selected-deg",
@@ -102,7 +102,7 @@
                 if (getprop("/sim/aero") != "737-800YV") { return; }
                 var c = readCourse(side);
                 if (c < 0) {
-                    print("[PAP3 0.9] Invalid course: ", coursePaths[side]);
+                    print("[PAP3 0.9.1] Invalid course: ", coursePaths[side]);
                     return;
                 }
                 setprop(coursePaths[side], math.fmod(c+delta+360,360));
@@ -226,11 +226,11 @@
                 if (getprop("/sim/aero") != "737-800YV") { return; }
                 var current = getprop(cmdAInput);
                 if (current == nil) {
-                    print("[PAP3 0.9] Missing ", cmdAInput);
+                    print("[PAP3 0.9.1] Missing ", cmdAInput);
                     return;
                 }
                 setprop(cmdAInput, current ? 0 : 1);
-                print("[PAP3 0.9] CMD A request = ", getprop(cmdAInput));
+                print("[PAP3 0.9.1] CMD A request = ", getprop(cmdAInput));
             };
 
             # Report 2 carries both brightness and individual LED commands.
@@ -257,18 +257,33 @@
             };
             var updateLights = func {
                 if (lightPending) { return; }
-                if (lightStage < 2) {
+                # Keep the LCD independent. Hide annunciators while clearing
+                # all stored LED states (channels 3..19) one report per tick.
+                if (lightStage == 0) {
+                    lightStage = 1;
+                    sendLight(1,255);
+                    return;
+                }
+                if (lightStage <= 18) {
                     lightStage += 1;
-                    sendLight(lightStage,255);
+                    sendLight(lightStage,0);
                     return;
                 }
                 var volts = getprop("/systems/electrical/outputs/efis");
                 var active = getprop(cmdAOutput);
                 var state = (volts != nil and volts >= 15 and active == 1) ? 1 : 0;
-                if (state == cmdALast) { return; }
+                # Restore the live CMD A state before enabling LED brightness.
+                if (state == cmdALast) {
+                    if (lightStage == 19) {
+                        lightStage = 20;
+                        sendLight(2,255);
+                        print("[PAP3 0.9.1] LED init complete");
+                    }
+                    return;
+                }
                 cmdALast = state;
                 sendLight(13,state);
-                print("[PAP3 0.9] CMD A LED = ", state);
+                print("[PAP3 0.9.1] CMD A LED = ", state);
             };
             var papPump = func {
                 if (getprop("/sim/aero") != "737-800YV") { return; }
@@ -309,14 +324,14 @@
                     machSnapshot = mach;
                     hdgSnapshot = h;
                     snapshot = a;
-                    print("[PAP3 0.9] LCD ALT = ", snapshot, " HDG = ", hdgSnapshot, " SPD = ", speed, " MACH = ", mach, " VS = ", (vs == nil ? "off" : vs), " CRS L/R = ", captain, "/", officer);
+                    print("[PAP3 0.9.1] LCD ALT = ", snapshot, " HDG = ", hdgSnapshot, " SPD = ", speed, " MACH = ", mach, " VS = ", (vs == nil ? "off" : vs), " CRS L/R = ", captain, "/", officer);
                 }
                 triggerP("/input/pap3/tx");
             };
             papTimer = maketimer(0.03, papPump);
             papTimer.start();
         ]]></open>
-        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.9] DEVICE DISCONNECTED!");</close>
+        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.9.1] DEVICE DISCONNECTED!");</close>
     </nasal>
     <event>
         <name>button-20</name>
