@@ -10,24 +10,24 @@
     <hid-debug-raw type="bool">false</hid-debug-raw>
     <nasal>
         <open><![CDATA[
-            print("[PAP3 0.9.2] READY HDG/LNAV/LOC/APP=5..8 CMD-A/B=11/13 CRS-L=18/19 CRS-R=26/27 SPD=20/21 HDG=22/23 ALT=24/25 VS=39/40");
+            print("[PAP3 0.9.3] READY N1/SPD/LVL=1/2/4 ALT/VS=9/10 CO=15 HDG/LNAV/LOC/APP=5..8 CMD-A/B=11/13 CRS-L=18/19 CRS-R=26/27 SPD=20/21 HDG=22/23 ALT=24/25 VS=39/40");
             var altPath = "/it-autoflight/input/alt";
             var adjustAltitude = func(delta) {
                 var aero = getprop("/sim/aero");
                 if (aero != "737-800YV") {
-                    print("[PAP3 0.9.2] Expected 737-800YV, /sim/aero = ", aero);
+                    print("[PAP3 0.9.3] Expected 737-800YV, /sim/aero = ", aero);
                     return;
                 }
                 var alt = getprop(altPath);
                 if (alt == nil) {
-                    print("[PAP3 0.9.2] ALT property not found: ", altPath);
+                    print("[PAP3 0.9.3] ALT property not found: ", altPath);
                     return;
                 }
                 alt += delta;
                 if (alt < 0) { alt = 0; }
                 if (alt > 49900) { alt = 49900; }
                 setprop(altPath, alt);
-                print("[PAP3 0.9.2] ALT = ", getprop(altPath));
+                print("[PAP3 0.9.3] ALT = ", getprop(altPath));
             };
 
             var hdgPath = "/it-autoflight/input/hdg";
@@ -35,14 +35,14 @@
                 if (getprop("/sim/aero") != "737-800YV") { return; }
                 var h = getprop(hdgPath);
                 if (h == nil) {
-                    print("[PAP3 0.9.2] HDG property not found: ", hdgPath);
+                    print("[PAP3 0.9.3] HDG property not found: ", hdgPath);
                     return;
                 }
                 h = math.floor(h+0.5) + delta;
                 if (h > 360) { h = 1; }
                 if (h < 0) { h = 359; }
                 setprop(hdgPath, h);
-                print("[PAP3 0.9.2] HDG = ", getprop(hdgPath));
+                print("[PAP3 0.9.3] HDG = ", getprop(hdgPath));
             };
 
             var modePath = "/it-autoflight/input/kts-mach";
@@ -62,7 +62,7 @@
                 var mode = getprop(modePath);
                 var n = readSpeed(mode);
                 if (n < 0) {
-                    print("[PAP3 0.9.2] Check kts-mach, spd-kts and spd-mach");
+                    print("[PAP3 0.9.3] Check kts-mach, spd-kts and spd-mach");
                     return;
                 }
                 n += delta;
@@ -72,7 +72,7 @@
                 if (n > hi) { n = hi; }
                 var path = mode ? machPath : iasPath;
                 setprop(path, mode ? n / 100.0 : n);
-                print("[PAP3 0.9.2] ", path, " = ", getprop(path));
+                print("[PAP3 0.9.3] ", path, " = ", getprop(path));
             };
 
             var vsPath = "/it-autoflight/input/vs";
@@ -81,14 +81,14 @@
                 if (getprop("/sim/aero") != "737-800YV") { return; }
                 var v = getprop(vsPath);
                 if (v == nil) {
-                    print("[PAP3 0.9.2] Missing ", vsPath);
+                    print("[PAP3 0.9.3] Missing ", vsPath);
                     return;
                 }
                 v += delta;
                 if (v < -6000) { v = -6000; }
                 if (v > 8000) { v = 8000; }
                 setprop(vsPath, v);
-                print("[PAP3 0.9.2] VS = ", getprop(vsPath), " vert = ", getprop(vertPath));
+                print("[PAP3 0.9.3] VS = ", getprop(vsPath), " vert = ", getprop(vertPath));
             };
 
             var coursePaths = ["/instrumentation/nav[0]/radials/selected-deg",
@@ -102,7 +102,7 @@
                 if (getprop("/sim/aero") != "737-800YV") { return; }
                 var c = readCourse(side);
                 if (c < 0) {
-                    print("[PAP3 0.9.2] Invalid course: ", coursePaths[side]);
+                    print("[PAP3 0.9.3] Invalid course: ", coursePaths[side]);
                     return;
                 }
                 setprop(coursePaths[side], math.fmod(c+delta+360,360));
@@ -225,20 +225,32 @@
                 var path = "/it-autoflight/input/ap" ~ channel;
                 var current = getprop(path);
                 if (current == nil) {
-                    print("[PAP3 0.9.2] Missing ", path);
+                    print("[PAP3 0.9.3] Missing ", path);
                     return;
                 }
                 setprop(path, current ? 0 : 1);
-                print("[PAP3 0.9.2] AP", channel, " request = ", getprop(path));
+                print("[PAP3 0.9.3] AP", channel, " request = ", getprop(path));
             };
             var pressMode = func(name) {
                 if (getprop("/sim/aero") != "737-800YV") { return; }
                 if (contains(globals, "itaf") and contains(itaf, name)) {
-                    print("[PAP3 0.9.2] ", name);
+                    print("[PAP3 0.9.3] ", name);
                     itaf[name]();
                 } else {
-                    print("[PAP3 0.9.2] Missing itaf.", name);
+                    print("[PAP3 0.9.3] Missing itaf.", name);
                 }
+            };
+
+            # Mirror the MCP changeover switch. The aircraft owns both setpoints.
+            var changeOver = func {
+                if (getprop("/sim/aero") != "737-800YV") { return; }
+                var mode = getprop(modePath);
+                if (mode == nil) {
+                    print("[PAP3 0.9.3] Missing ", modePath);
+                    return;
+                }
+                setprop(modePath, mode ? 0 : 1);
+                print("[PAP3 0.9.3] C/O kts-mach = ", getprop(modePath));
             };
 
             # Report 2 carries both brightness and individual LED commands.
@@ -247,9 +259,10 @@
             var lightValue = 255;
             var lightPending = 0;
             var lightStage = 0;
-            var ledChannels = [13,15,7,8,9,10];
+            # CMD A/B, HDG, LNAV, LOC, APP, ALT HLD, V/S, LVL CHG, SPEED, N1
+            var ledChannels = [13,15,7,8,9,10,11,12,6,4,3];
             # All channels are explicitly cleared during startup.
-            var ledLast = [0,0,0,0,0,0];
+            var ledLast = [0,0,0,0,0,0,0,0,0,0,0];
             var afOut = "/it-autoflight/output/";
             var papLight = func {
                 var data = papBytes([15,191,0,0,3,73,lightChannel,lightValue,0,0,0,0,0]);
@@ -286,13 +299,20 @@
                 var vert = getprop(vertPath);
                 var armed = getprop(afOut ~ "appr-armed");
                 var loc = lat == 2 or getprop(afOut ~ "loc-armed") == 1;
+                var atActive = getprop(afOut ~ "athr") == 1;
+                var thrustMode = getprop(afOut ~ "thr-mode");
                 var lamps = [
                     getprop(afOut ~ "ap1") == 1,
                     getprop(afOut ~ "ap2") == 1,
                     lat == 0,
                     lat == 1,
                     loc and armed == 0 and vert != 2,
-                    armed == 1 or vert == 2
+                    armed == 1 or vert == 2,
+                    vert == 0,
+                    vert == 1,
+                    vert == 4,
+                    atActive and thrustMode == 0,
+                    atActive and thrustMode == 2
                 ];
                 # One LED per report. Re-read all outputs on the next tick.
                 for (var i=0; i<size(ledChannels); i+=1) {
@@ -300,13 +320,13 @@
                     if (ledLast[i] == state) { continue; }
                     ledLast[i] = state;
                     sendLight(ledChannels[i],state);
-                    print("[PAP3 0.9.2] LED ", ledChannels[i], " = ", state);
+                    print("[PAP3 0.9.3] LED ", ledChannels[i], " = ", state);
                     return;
                 }
                 if (lightStage == 19) {
                     lightStage = 20;
                     sendLight(2,255);
-                    print("[PAP3 0.9.2] LED init complete");
+                    print("[PAP3 0.9.3] LED init complete");
                 }
             };
             var papPump = func {
@@ -348,14 +368,14 @@
                     machSnapshot = mach;
                     hdgSnapshot = h;
                     snapshot = a;
-                    print("[PAP3 0.9.2] LCD ALT = ", snapshot, " HDG = ", hdgSnapshot, " SPD = ", speed, " MACH = ", mach, " VS = ", (vs == nil ? "off" : vs), " CRS L/R = ", captain, "/", officer);
+                    print("[PAP3 0.9.3] LCD ALT = ", snapshot, " HDG = ", hdgSnapshot, " SPD = ", speed, " MACH = ", mach, " VS = ", (vs == nil ? "off" : vs), " CRS L/R = ", captain, "/", officer);
                 }
                 triggerP("/input/pap3/tx");
             };
             papTimer = maketimer(0.03, papPump);
             papTimer.start();
         ]]></open>
-        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.9.2] DEVICE DISCONNECTED!");</close>
+        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.9.3] DEVICE DISCONNECTED!");</close>
     </nasal>
     <event>
         <name>button-20</name>
@@ -499,6 +519,54 @@
         <binding>
             <command>nasal</command>
             <script>toggleCmd(2);</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-1</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>pressMode("buttonN1");</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-2</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>pressMode("buttonSPD");</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-4</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>pressMode("buttonLVLCH");</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-9</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>pressMode("buttonALT");</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-10</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>pressMode("buttonVS");</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-15</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>changeOver();</script>
         </binding>
     </event>
     <report>
