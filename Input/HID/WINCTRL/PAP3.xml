@@ -18,7 +18,7 @@
                     if (!supported()) { return; }
                     var alt = getprop(altPath);
                     if (alt == nil) {
-                        print("[PAP3 1.1.0-alpha2] ALT property not found: ", altPath);
+                        print("[PAP3 1.1.0-alpha3] ALT property not found: ", altPath);
                         return;
                     }
                     alt += delta;
@@ -32,7 +32,7 @@
                     if (!supported()) { return; }
                     var h = getprop(hdgPath);
                     if (h == nil) {
-                        print("[PAP3 1.1.0-alpha2] HDG property not found: ", hdgPath);
+                        print("[PAP3 1.1.0-alpha3] HDG property not found: ", hdgPath);
                         return;
                     }
                     h = math.floor(h+0.5) + delta;
@@ -58,7 +58,7 @@
                     var mode = getprop(modePath);
                     var n = readSpeed(mode);
                     if (n < 0) {
-                        print("[PAP3 1.1.0-alpha2] Check kts-mach, spd-kts and spd-mach");
+                        print("[PAP3 1.1.0-alpha3] Check kts-mach, spd-kts and spd-mach");
                         return;
                     }
                     n += delta;
@@ -76,7 +76,7 @@
                     if (!supported()) { return; }
                     var v = getprop(vsPath);
                     if (v == nil) {
-                        print("[PAP3 1.1.0-alpha2] Missing ", vsPath);
+                        print("[PAP3 1.1.0-alpha3] Missing ", vsPath);
                         return;
                     }
                     v += delta;
@@ -96,7 +96,7 @@
                     if (!supported()) { return; }
                     var c = readCourse(side);
                     if (c < 0) {
-                        print("[PAP3 1.1.0-alpha2] Invalid course: ", coursePaths[side]);
+                        print("[PAP3 1.1.0-alpha3] Invalid course: ", coursePaths[side]);
                         return;
                     }
                     setprop(coursePaths[side], math.fmod(c+delta+360,360));
@@ -108,7 +108,7 @@
                     var path = "/it-autoflight/input/ap" ~ channel;
                     var current = getprop(path);
                     if (current == nil) {
-                        print("[PAP3 1.1.0-alpha2] Missing ", path);
+                        print("[PAP3 1.1.0-alpha3] Missing ", path);
                         return;
                     }
                     setprop(path, current ? 0 : 1);
@@ -142,7 +142,7 @@
                     if (contains(globals, "itaf") and contains(itaf, name)) {
                         itaf[name]();
                     } else {
-                        print("[PAP3 1.1.0-alpha2] Missing itaf.", name);
+                        print("[PAP3 1.1.0-alpha3] Missing itaf.", name);
                     }
                 };
 
@@ -151,7 +151,7 @@
                     if (!supported()) { return; }
                     var mode = getprop(modePath);
                     if (mode == nil) {
-                        print("[PAP3 1.1.0-alpha2] Missing ", modePath);
+                        print("[PAP3 1.1.0-alpha3] Missing ", modePath);
                         return;
                     }
                     setprop(modePath, mode ? 0 : 1);
@@ -261,32 +261,87 @@
                     }
                     if (status != lastStatus) {
                         lastStatus = status;
-                        print("[PAP3 1.1.0-alpha2] A320 ",status," ALT=",getprop(altPath));
+                        print("[PAP3 1.1.0-alpha3] A320 ",status," ALT=",getprop(altPath));
                     }
                     return status == "FCU ready";
                 };
                 var adjustAltitude = func(delta) {
                     if (!ready()) { return; }
-                    var before = getprop(altPath);
                     fcu.FCUController.ALTAdjust(delta > 0 ? 1 : -1);
-                    print("[PAP3 1.1.0-alpha2] ALT ",before," -> ",getprop(altPath));
+                };
+                var inputRoot = "/it-autoflight/input/";
+                var customRoot = "/it-autoflight/custom/";
+                var machPath = inputRoot ~ "kts-mach";
+                var coursePaths = ["/instrumentation/nav[2]/radials/selected-deg",
+                                   "/instrumentation/nav[3]/radials/selected-deg"];
+                var adjustSpeed = func(delta) {
+                    if (!ready()) { return; }
+                    var step = getprop(machPath) ? 10 : 1;
+                    fcu.FCUController.SPDAdjust(delta > 0 ? step : -step);
+                };
+                var adjustHeading = func(delta) {
+                    if (ready()) { fcu.FCUController.HDGAdjust(delta > 0 ? 1 : -1); }
+                };
+                var adjustVS = func(delta) {
+                    # The FCU handles the first pull, V/S vs FPA and the limits.
+                    if (ready()) { fcu.FCUController.VSAdjust(delta > 0 ? 1 : -1); }
+                };
+                var readAngle = func(path) {
+                    var v = getprop(path);
+                    if (v == nil or v < 0 or v > 360) { return -1; }
+                    return math.floor(v+0.5);
+                };
+                var adjustCourse = func(side,delta) {
+                    if (!ready()) { return; }
+                    var angle = readAngle(coursePaths[side]);
+                    if (angle < 0) { return; }
+                    # Same VOR course and manual selection flag as MCDU RAD NAV.
+                    setprop(coursePaths[side],math.fmod(angle+delta+360,360));
+                    if (contains(globals,"fmgc") and contains(fmgc,"FMGCInternal")) {
+                        var vor = fmgc.FMGCInternal[side == 0 ? "VOR1" : "VOR2"];
+                        if (vor != nil) { vor.crsSet = 1; }
+                    }
+                };
+                # -1 is blank and -2 is a managed window with no preview.
+                var readSpeed = func(mach) {
+                    var path = inputRoot ~ (mach ? "mach" : "kts");
+                    if (getprop(inputRoot ~ "spd-managed")) {
+                        if (!getprop(customRoot ~ "show-spd")) { return -2; }
+                        path = path ~ "-preview";
+                    }
+                    var v = getprop(path);
+                    if (v == nil or v < 0) { return -1; }
+                    var n = math.floor(v * (mach ? 100 : 1) + 0.5);
+                    return n > (mach ? 99 : 999) ? -1 : n;
                 };
                 var readDisplay = func {
                     var a = getprop(altPath);
                     if (!ready() or a == nil or a < 0 or a > 99999) {
-                        a = -1;
-                    } else {
-                        a = math.floor(a+0.5);
+                        return {alt:-1,hdg:-1,speed:-1,mach:0,vs:nil,left:-1,right:-1};
                     }
-                    return {alt:a, hdg:-1, speed:-1, mach:0, vs:nil, left:-1, right:-1};
+                    var mach = getprop(machPath) ? 1 : 0;
+                    var trk = getprop(customRoot ~ "trk-fpa") ? 1 : 0;
+                    var h = getprop(customRoot ~ "show-hdg") ? readAngle(inputRoot ~ "hdg") : -2;
+                    var vert = getprop("/it-autoflight/output/vert");
+                    var v = nil;
+                    if (vert == (trk ? 5 : 1)) {
+                        var raw = getprop(inputRoot ~ (trk ? "fpa" : "vs"));
+                        if (raw != nil) {
+                            var n = math.floor(math.abs(raw) * (trk ? 10 : 1) + 0.5);
+                            if (n <= (trk ? 99 : 9999)) { v = raw < 0 ? -n : n; }
+                        }
+                    }
+                    return {alt:math.floor(a+0.5), hdg:h, speed:readSpeed(mach),
+                            mach:mach, vs:v, left:readAngle(coursePaths[0]),
+                            right:readAngle(coursePaths[1]), trk:trk};
                 };
                 # Keep unimplemented controls isolated from the Boeing adapter.
                 var ignore = func {};
                 var dark = {};
                 return {
                     supported:supported, readDisplay:readDisplay, readLamps:func { return dark; },
-                    adjustAltitude:adjustAltitude, adjustSpeed:ignore, adjustHeading:ignore,
-                    adjustVS:ignore, adjustCourse:ignore, toggleCmd:ignore, pressMode:ignore,
+                    adjustAltitude:adjustAltitude, adjustSpeed:adjustSpeed, adjustHeading:adjustHeading,
+                    adjustVS:adjustVS, adjustCourse:adjustCourse, toggleCmd:ignore, pressMode:ignore,
                     changeOver:ignore, toggleCWS:ignore, setFD:ignore, disconnectBar:ignore,
                     toggleArm:ignore
                 };
@@ -312,7 +367,7 @@
                 if (!fresh and frame.alt == nextFrame.alt and frame.hdg == nextFrame.hdg and
                     frame.speed == nextFrame.speed and frame.mach == nextFrame.mach and
                     frame.vs == nextFrame.vs and frame.left == nextFrame.left and
-                    frame.right == nextFrame.right) { return 0; }
+                    frame.right == nextFrame.right and frame["trk"] == nextFrame["trk"]) { return 0; }
                 frame = nextFrame;
                 fresh = 0;
                 return 1;
@@ -360,13 +415,14 @@
                 }
             };
             # G2 low bits hold V/S. Preserve the two ALT digits in bits 6 and 7.
-            var renderVS = func(b,v) {
+            var renderVS = func(b,v,fpa) {
                 if (v == nil) { return; }
+                if (fpa) { b[27] += 4; }
                 if (v != 0) { b[31] += 16; }
                 if (v > 0) { b[40] += 128; b[44] += 128; }
                 var n = math.abs(v);
                 foreach (var weight; [1,2,4,8]) {
-                    if (n == 0 and weight > 1 and (weight != 2 or v != 0)) { break; }
+                    if (n == 0 and weight > 1 and (weight != 2 or (v != 0 and !fpa))) { break; }
                     var mask = digitsP[math.fmod(n,10)];
                     n = math.floor(n/10);
                     for (var row=0; row<7; row+=1) {
@@ -388,6 +444,24 @@
                     weight *= 2;
                 }
             };
+            # Airbus mode labels and managed dashes share bytes with the digits.
+            var renderFCU = func(b,f) {
+                if (f.hdg == -2) { b[30] += 112; }
+                if (f.speed == -2) { b[29] += 7; }
+                if (f.vs == nil) { b[31] += 15; }
+                if (f.trk) {
+                    b[46] += 8; b[42] += 8;
+                    b[52] += 128;
+                } else {
+                    b[54] += 8; b[50] += 8;
+                    b[56] += 128;
+                }
+                if (f.mach) {
+                    b[50] += 128; b[46] += 128;
+                } else {
+                    b[54] += 128;
+                }
+            };
             # One watched change per timer tick. Advance only when FG requests bytes.
             var papLCD = func {
                 var b = [];
@@ -399,7 +473,8 @@
                 } elsif(phase==1) {
                     renderP(b,frame.alt,frame.hdg);
                     renderSpeed(b,frame.speed,frame.mach);
-                    renderVS(b,frame.vs);
+                    renderVS(b,frame.vs,frame["trk"]);
+                    if (frame["trk"] != nil) { renderFCU(b,frame); }
                     renderCourse(b,frame.left,53,32);
                     renderCourse(b,frame.right,56,16);
                 } elsif(phase==4) {
@@ -480,7 +555,7 @@
                 if (lightStage == 19) {
                     lightStage = 20;
                     sendLight(2,255);
-                    print("[PAP3 1.1.0-alpha2] LED init complete");
+                    print("[PAP3 1.1.0-alpha3] LED init complete");
                 }
             };
 
@@ -490,7 +565,7 @@
                 var currentAero = getprop("/sim/aero");
                 if (currentAero != lastAero) {
                     lastAero = currentAero;
-                    print("[PAP3 1.1.0-alpha2] aero=",currentAero);
+                    print("[PAP3 1.1.0-alpha3] aero=",currentAero);
                 }
                 # Aircraft code can load after the HID device opens.
                 if (!profile.supported()) {
@@ -502,7 +577,7 @@
                         return;
                     }
                     fresh = 1;
-                    print("[PAP3 1.1.0-alpha2] profile ", getprop("/sim/aero"));
+                    print("[PAP3 1.1.0-alpha3] profile ", getprop("/sim/aero"));
                 }
                 var firstTick = lightStage == 0;
                 updateLights();
@@ -516,9 +591,9 @@
             if (intervalMs == nil or intervalMs < 10 or intervalMs > 100) { intervalMs = 10; }
             papTimer = maketimer(intervalMs / 1000.0, papPump);
             papTimer.start();
-            print("[PAP3 1.1.0-alpha2] READY interval-ms=", intervalMs);
+            print("[PAP3 1.1.0-alpha3] READY interval-ms=", intervalMs);
         ]]></open>
-        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 1.1.0-alpha2] DEVICE DISCONNECTED!");</close>
+        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 1.1.0-alpha3] DEVICE DISCONNECTED!");</close>
     </nasal>
     <event>
         <name>button-20</name>
