@@ -10,104 +10,230 @@
     <hid-debug-raw type="bool">false</hid-debug-raw>
     <nasal>
         <open><![CDATA[
-            print("[PAP3 0.9.4] READY CWS=12/14 FD=28/30 DISC=32 AT=41 N1/SPD/LVL=1/2/4 ALT/VS=9/10 CO=15 HDG/LNAV/LOC/APP=5..8 CMD-A/B=11/13 CRS-L=18/19 CRS-R=26/27 SPD=20/21 HDG=22/23 ALT=24/25 VS=39/40");
-            var altPath = "/it-autoflight/input/alt";
-            var adjustAltitude = func(delta) {
-                var aero = getprop("/sim/aero");
-                if (aero != "737-800YV") {
-                    print("[PAP3 0.9.4] Expected 737-800YV, /sim/aero = ", aero);
-                    return;
-                }
-                var alt = getprop(altPath);
-                if (alt == nil) {
-                    print("[PAP3 0.9.4] ALT property not found: ", altPath);
-                    return;
-                }
-                alt += delta;
-                if (alt < 0) { alt = 0; }
-                if (alt > 49900) { alt = 49900; }
-                setprop(altPath, alt);
-                print("[PAP3 0.9.4] ALT = ", getprop(altPath));
-            };
+            # Aircraft adapter. All simulator paths and mode callbacks live here.
+            var make737YV = func {
+                var supported = func { return getprop("/sim/aero") == "737-800YV"; };
+                var altPath = "/it-autoflight/input/alt";
+                var adjustAltitude = func(delta) {
+                    if (!supported()) { return; }
+                    var alt = getprop(altPath);
+                    if (alt == nil) {
+                        print("[PAP3 1.0] ALT property not found: ", altPath);
+                        return;
+                    }
+                    alt += delta;
+                    if (alt < 0) { alt = 0; }
+                    if (alt > 49900) { alt = 49900; }
+                    setprop(altPath, alt);
+                };
 
-            var hdgPath = "/it-autoflight/input/hdg";
-            var adjustHeading = func(delta) {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                var h = getprop(hdgPath);
-                if (h == nil) {
-                    print("[PAP3 0.9.4] HDG property not found: ", hdgPath);
-                    return;
-                }
-                h = math.floor(h+0.5) + delta;
-                if (h > 360) { h = 1; }
-                if (h < 0) { h = 359; }
-                setprop(hdgPath, h);
-                print("[PAP3 0.9.4] HDG = ", getprop(hdgPath));
-            };
+                var hdgPath = "/it-autoflight/input/hdg";
+                var adjustHeading = func(delta) {
+                    if (!supported()) { return; }
+                    var h = getprop(hdgPath);
+                    if (h == nil) {
+                        print("[PAP3 1.0] HDG property not found: ", hdgPath);
+                        return;
+                    }
+                    h = math.floor(h+0.5) + delta;
+                    if (h > 360) { h = 1; }
+                    if (h < 0) { h = 359; }
+                    setprop(hdgPath, h);
+                };
 
-            var modePath = "/it-autoflight/input/kts-mach";
-            var iasPath = "/it-autoflight/input/spd-kts";
-            var machPath = "/it-autoflight/input/spd-mach";
-            # Integer knots or hundredths of Mach, both for editing and display.
-            var readSpeed = func(mode) {
-                if (mode == nil) { return -1; }
-                var v = getprop(mode ? machPath : iasPath);
-                if (v == nil) { return -1; }
-                var n = math.floor(v * (mode ? 100 : 1) + 0.5);
-                if (n < 0 or n > (mode ? 99 : 999)) { return -1; }
-                return n;
-            };
-            var adjustSpeed = func(delta) {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                var mode = getprop(modePath);
-                var n = readSpeed(mode);
-                if (n < 0) {
-                    print("[PAP3 0.9.4] Check kts-mach, spd-kts and spd-mach");
-                    return;
-                }
-                n += delta;
-                var lo = mode ? 20 : 100;
-                var hi = mode ? 90 : 330;
-                if (n < lo) { n = lo; }
-                if (n > hi) { n = hi; }
-                var path = mode ? machPath : iasPath;
-                setprop(path, mode ? n / 100.0 : n);
-                print("[PAP3 0.9.4] ", path, " = ", getprop(path));
-            };
+                var modePath = "/it-autoflight/input/kts-mach";
+                var iasPath = "/it-autoflight/input/spd-kts";
+                var machPath = "/it-autoflight/input/spd-mach";
+                # Integer knots or hundredths of Mach, both for editing and display.
+                var readSpeed = func(mode) {
+                    if (mode == nil) { return -1; }
+                    var v = getprop(mode ? machPath : iasPath);
+                    if (v == nil) { return -1; }
+                    var n = math.floor(v * (mode ? 100 : 1) + 0.5);
+                    if (n < 0 or n > (mode ? 99 : 999)) { return -1; }
+                    return n;
+                };
+                var adjustSpeed = func(delta) {
+                    if (!supported()) { return; }
+                    var mode = getprop(modePath);
+                    var n = readSpeed(mode);
+                    if (n < 0) {
+                        print("[PAP3 1.0] Check kts-mach, spd-kts and spd-mach");
+                        return;
+                    }
+                    n += delta;
+                    var lo = mode ? 20 : 100;
+                    var hi = mode ? 90 : 330;
+                    if (n < lo) { n = lo; }
+                    if (n > hi) { n = hi; }
+                    var path = mode ? machPath : iasPath;
+                    setprop(path, mode ? n / 100.0 : n);
+                };
 
-            var vsPath = "/it-autoflight/input/vs";
-            var vertPath = "/it-autoflight/output/vert";
-            var adjustVS = func(delta) {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                var v = getprop(vsPath);
-                if (v == nil) {
-                    print("[PAP3 0.9.4] Missing ", vsPath);
-                    return;
-                }
-                v += delta;
-                if (v < -6000) { v = -6000; }
-                if (v > 8000) { v = 8000; }
-                setprop(vsPath, v);
-                print("[PAP3 0.9.4] VS = ", getprop(vsPath), " vert = ", getprop(vertPath));
-            };
+                var vsPath = "/it-autoflight/input/vs";
+                var vertPath = "/it-autoflight/output/vert";
+                var adjustVS = func(delta) {
+                    if (!supported()) { return; }
+                    var v = getprop(vsPath);
+                    if (v == nil) {
+                        print("[PAP3 1.0] Missing ", vsPath);
+                        return;
+                    }
+                    v += delta;
+                    if (v < -6000) { v = -6000; }
+                    if (v > 8000) { v = 8000; }
+                    setprop(vsPath, v);
+                };
 
-            var coursePaths = ["/instrumentation/nav[0]/radials/selected-deg",
-                               "/instrumentation/nav[1]/radials/selected-deg"];
-            var readCourse = func(side) {
-                var c = getprop(coursePaths[side]);
-                if (c == nil or c < 0 or c > 360) { return -1; }
-                return math.floor(c+0.5);
-            };
-            var adjustCourse = func(side,delta) {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                var c = readCourse(side);
-                if (c < 0) {
-                    print("[PAP3 0.9.4] Invalid course: ", coursePaths[side]);
-                    return;
-                }
-                setprop(coursePaths[side], math.fmod(c+delta+360,360));
-            };
+                var coursePaths = ["/instrumentation/nav[0]/radials/selected-deg",
+                                   "/instrumentation/nav[1]/radials/selected-deg"];
+                var readCourse = func(side) {
+                    var c = getprop(coursePaths[side]);
+                    if (c == nil or c < 0 or c > 360) { return -1; }
+                    return math.floor(c+0.5);
+                };
+                var adjustCourse = func(side,delta) {
+                    if (!supported()) { return; }
+                    var c = readCourse(side);
+                    if (c < 0) {
+                        print("[PAP3 1.0] Invalid course: ", coursePaths[side]);
+                        return;
+                    }
+                    setprop(coursePaths[side], math.fmod(c+delta+360,360));
+                };
 
+                # Match the two independent CMD buttons in autopilot-panel.xml.
+                var toggleCmd = func(channel) {
+                    if (!supported()) { return; }
+                    var path = "/it-autoflight/input/ap" ~ channel;
+                    var current = getprop(path);
+                    if (current == nil) {
+                        print("[PAP3 1.0] Missing ", path);
+                        return;
+                    }
+                    setprop(path, current ? 0 : 1);
+                };
+                var armPath = "/it-autoflight/custom/athr-armed";
+                var cwsPaths = ["/it-cws/cwsa","/it-cws/cwsb"];
+                var toggleCWS = func(side) {
+                    if (!supported()) { return; }
+                    var path = cwsPaths[side];
+                    setprop(path, getprop(path) ? 0 : 1);
+                };
+                var setFD = func(side,value) {
+                    if (!supported()) { return; }
+                    var path = "/it-autoflight/input/fd" ~ side;
+                    setprop(path,value);
+                };
+                var disconnectBar = func {
+                    if (!supported()) { return; }
+                    setprop("/it-autoflight/input/ap1",0);
+                    setprop("/it-autoflight/input/ap2",0);
+                };
+                # Standard spring-return switch. Ignore the return to OFF.
+                var toggleArm = func {
+                    if (!supported()) { return; }
+                    var nextArm = getprop(armPath) ? 0 : 1;
+                    setprop(armPath,nextArm);
+                    if (nextArm == 0) { setprop("/it-autoflight/input/athr",0); }
+                };
+                var pressMode = func(name) {
+                    if (!supported()) { return; }
+                    if (contains(globals, "itaf") and contains(itaf, name)) {
+                        itaf[name]();
+                    } else {
+                        print("[PAP3 1.0] Missing itaf.", name);
+                    }
+                };
+
+                # Mirror the MCP changeover switch. The aircraft owns both setpoints.
+                var changeOver = func {
+                    if (!supported()) { return; }
+                    var mode = getprop(modePath);
+                    if (mode == nil) {
+                        print("[PAP3 1.0] Missing ", modePath);
+                        return;
+                    }
+                    setprop(modePath, mode ? 0 : 1);
+                };
+
+
+                var afOut = "/it-autoflight/output/";
+                var readLamps = func {
+                    var volts = getprop("/systems/electrical/outputs/efis");
+                    var power = volts != nil and volts >= 15;
+                    var lat = getprop(afOut ~ "lat");
+                    var vert = getprop(vertPath);
+                    var armed = getprop(afOut ~ "appr-armed");
+                    var loc = lat == 2 or getprop(afOut ~ "loc-armed") == 1;
+                    var atActive = getprop(afOut ~ "athr") == 1;
+                    var thrustMode = getprop(afOut ~ "thr-mode");
+                    return {
+                        cmdA: power and (getprop(afOut ~ "ap1") == 1),
+                        cmdB: power and (getprop(afOut ~ "ap2") == 1),
+                        hdgSel: power and (lat == 0),
+                        lnav: power and (lat == 1),
+                        vorLoc: power and (loc and armed == 0 and vert != 2),
+                        app: power and (armed == 1 or vert == 2),
+                        altHold: power and (vert == 0),
+                        vs: power and (vert == 1),
+                        lvlChg: power and (vert == 4),
+                        speed: power and (atActive and thrustMode == 0),
+                        n1: power and (atActive and thrustMode == 2),
+                        cwsA: power and (getprop(cwsPaths[0]) == 1),
+                        cwsB: power and (getprop(cwsPaths[1]) == 1),
+                        atArm: power and (getprop(armPath) == 1)
+                    };
+                };
+
+                var readDisplay = func {
+                    var a = getprop(altPath);
+                    if (a == nil) { return nil; }
+                    a = math.floor(a+0.5);
+                    if (a < 0 or a > 99999) { return nil; }
+                    var h = getprop(hdgPath);
+                    if (h == nil or h < 0 or h > 360) {
+                        h = -1;
+                    } else {
+                        h = math.floor(h+0.5);
+                    }
+                    var mode = getprop(modePath);
+                    var speed = readSpeed(mode);
+                    var mach = mode ? 1 : 0;
+                    var vs = nil;
+                    if (getprop(vertPath) == 1) {
+                        vs = getprop(vsPath);
+                        if (vs != nil) {
+                            vs = math.floor(vs+0.5);
+                            if (math.abs(vs) > 9999) { vs = nil; }
+                        }
+                    }
+                    var captain = readCourse(0);
+                    var officer = readCourse(1);
+                    return {alt:a, hdg:h, speed:speed, mach:mach, vs:vs, left:captain, right:officer};
+                };
+
+                return {
+                    supported: supported,
+                    readLamps: readLamps,
+                    readDisplay: readDisplay,
+                    adjustSpeed: adjustSpeed,
+                    adjustHeading: adjustHeading,
+                    adjustAltitude: adjustAltitude,
+                    adjustVS: adjustVS,
+                    adjustCourse: adjustCourse,
+                    toggleCmd: toggleCmd,
+                    pressMode: pressMode,
+                    changeOver: changeOver,
+                    toggleCWS: toggleCWS,
+                    setFD: setFD,
+                    disconnectBar: disconnectBar,
+                    toggleArm: toggleArm
+                };
+            };
+            var profile = make737YV();
+
+            # PAP3 LCD protocol
             # FlightGear supplies the report ID. Payloads exclude that byte.
             var papBytes = func(v) {
                 var out = "";
@@ -116,13 +242,18 @@
             };
             var seqP = 1;
             var phase = 0;
-            var snapshot = -1;
-            var hdgSnapshot = -1;
-            var speedSnapshot = -1;
-            var machSnapshot = 0;
-            var vsSnapshot = nil;
-            var leftSnapshot = -1;
-            var rightSnapshot = -1;
+            var frame = {alt:0, hdg:-1, speed:-1, mach:0, vs:nil, left:-1, right:-1};
+            var fresh = 1;
+            var changed = func(nextFrame) {
+                if (nextFrame == nil) { return 0; }
+                if (!fresh and frame.alt == nextFrame.alt and frame.hdg == nextFrame.hdg and
+                    frame.speed == nextFrame.speed and frame.mach == nextFrame.mach and
+                    frame.vs == nextFrame.vs and frame.left == nextFrame.left and
+                    frame.right == nextFrame.right) { return 0; }
+                frame = nextFrame;
+                fresh = 0;
+                return 1;
+            };
             var digitsP = [63,6,91,79,102,109,125,7,127,111];
             var putP = func(b,offset,v) {
                 foreach(var x; v) { b[offset] = x; offset += 1; }
@@ -203,11 +334,11 @@
                     b[3]=18;
                     putP(b,4,[15,191,0,0,4,1,0,0,38,204,0,0,0,1,0,0,0,3,0,0]);
                 } elsif(phase==1) {
-                    renderP(b,snapshot < 0 ? 0 : snapshot, hdgSnapshot);
-                    renderSpeed(b,speedSnapshot,machSnapshot);
-                    renderVS(b,vsSnapshot);
-                    renderCourse(b,leftSnapshot,53,32);
-                    renderCourse(b,rightSnapshot,56,16);
+                    renderP(b,frame.alt,frame.hdg);
+                    renderSpeed(b,frame.speed,frame.mach);
+                    renderVS(b,frame.vs);
+                    renderCourse(b,frame.left,53,32);
+                    renderCourse(b,frame.right,56,16);
                 } elsif(phase==4) {
                     b[3]=42;
                     putP(b,29,[15,191,0,0,3,1,0,0,223,162,80]);
@@ -219,80 +350,32 @@
                 return out;
             };
 
-            # Match the two independent CMD buttons in autopilot-panel.xml.
-            var toggleCmd = func(channel) {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                var path = "/it-autoflight/input/ap" ~ channel;
-                var current = getprop(path);
-                if (current == nil) {
-                    print("[PAP3 0.9.4] Missing ", path);
-                    return;
-                }
-                setprop(path, current ? 0 : 1);
-                print("[PAP3 0.9.4] AP", channel, " request = ", getprop(path));
-            };
-            var armPath = "/it-autoflight/custom/athr-armed";
-            var cwsPaths = ["/it-cws/cwsa","/it-cws/cwsb"];
-            var toggleCWS = func(side) {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                var path = cwsPaths[side];
-                setprop(path, getprop(path) ? 0 : 1);
-                print("[PAP3 0.9.4] ", path, " = ", getprop(path));
-            };
-            var setFD = func(side,value) {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                var path = "/it-autoflight/input/fd" ~ side;
-                setprop(path,value);
-                print("[PAP3 0.9.4] FD", side, " = ", value);
-            };
-            var disconnectBar = func {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                setprop("/it-autoflight/input/ap1",0);
-                setprop("/it-autoflight/input/ap2",0);
-                print("[PAP3 0.9.4] AP disconnect");
-            };
-            # Standard spring-return switch. Ignore the return to OFF.
-            var toggleArm = func {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                var nextArm = getprop(armPath) ? 0 : 1;
-                setprop(armPath,nextArm);
-                if (nextArm == 0) { setprop("/it-autoflight/input/athr",0); }
-                print("[PAP3 0.9.4] A/T ARM = ", nextArm);
-            };
-            var pressMode = func(name) {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                if (contains(globals, "itaf") and contains(itaf, name)) {
-                    print("[PAP3 0.9.4] ", name);
-                    itaf[name]();
-                } else {
-                    print("[PAP3 0.9.4] Missing itaf.", name);
-                }
-            };
-
-            # Mirror the MCP changeover switch. The aircraft owns both setpoints.
-            var changeOver = func {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
-                var mode = getprop(modePath);
-                if (mode == nil) {
-                    print("[PAP3 0.9.4] Missing ", modePath);
-                    return;
-                }
-                setprop(modePath, mode ? 0 : 1);
-                print("[PAP3 0.9.4] C/O kts-mach = ", getprop(modePath));
-            };
-
+            # PAP3 LED protocol
             # Report 2 carries both brightness and individual LED commands.
             # Keep each payload stable until FlightGear requests its bytes.
             var lightChannel = 1;
             var lightValue = 255;
             var lightPending = 0;
             var lightStage = 0;
-            # CMD A/B, HDG, LNAV, LOC, APP, ALT HLD, V/S, LVL CHG, SPEED, N1, CWS A/B, A/T ARM
-            var ledChannels = [13,15,7,8,9,10,11,12,6,4,3,14,16,17];
-            # All channels are explicitly cleared during startup.
-            var ledLast = [];
-            foreach (var channel; ledChannels) { append(ledLast,0); }
-            var afOut = "/it-autoflight/output/";
+            var ledChannels = {
+                cmdA: 13,
+                cmdB: 15,
+                hdgSel: 7,
+                lnav: 8,
+                vorLoc: 9,
+                app: 10,
+                altHold: 11,
+                vs: 12,
+                lvlChg: 6,
+                speed: 4,
+                n1: 3,
+                cwsA: 14,
+                cwsB: 16,
+                atArm: 17
+            };
+            var ledNames = keys(ledChannels);
+            var ledLast = {};
+            foreach (var label; ledNames) { ledLast[label] = 0; }
             var papLight = func {
                 var data = papBytes([15,191,0,0,3,73,lightChannel,lightValue,0,0,0,0,0]);
                 lightPending = 0;
@@ -322,99 +405,47 @@
                     sendLight(lightStage,0);
                     return;
                 }
-                var volts = getprop("/systems/electrical/outputs/efis");
-                var power = volts != nil and volts >= 15;
-                var lat = getprop(afOut ~ "lat");
-                var vert = getprop(vertPath);
-                var armed = getprop(afOut ~ "appr-armed");
-                var loc = lat == 2 or getprop(afOut ~ "loc-armed") == 1;
-                var atActive = getprop(afOut ~ "athr") == 1;
-                var thrustMode = getprop(afOut ~ "thr-mode");
-                var lamps = [
-                    getprop(afOut ~ "ap1") == 1,
-                    getprop(afOut ~ "ap2") == 1,
-                    lat == 0,
-                    lat == 1,
-                    loc and armed == 0 and vert != 2,
-                    armed == 1 or vert == 2,
-                    vert == 0,
-                    vert == 1,
-                    vert == 4,
-                    atActive and thrustMode == 0,
-                    atActive and thrustMode == 2,
-                    getprop(cwsPaths[0]) == 1,
-                    getprop(cwsPaths[1]) == 1,
-                    getprop(armPath) == 1
-                ];
-                # One LED per report. Re-read all outputs on the next tick.
-                for (var i=0; i<size(ledChannels); i+=1) {
-                    var state = (power and lamps[i]) ? 1 : 0;
-                    if (ledLast[i] == state) { continue; }
-                    ledLast[i] = state;
-                    sendLight(ledChannels[i],state);
-                    print("[PAP3 0.9.4] LED ", ledChannels[i], " = ", state);
+                var lamps = profile.readLamps();
+                # A single report slot is shared by all indicators.
+                foreach (var label; ledNames) {
+                    var state = lamps[label] ? 1 : 0;
+                    if (ledLast[label] == state) { continue; }
+                    ledLast[label] = state;
+                    sendLight(ledChannels[label],state);
                     return;
                 }
                 if (lightStage == 19) {
                     lightStage = 20;
                     sendLight(2,255);
-                    print("[PAP3 0.9.4] LED init complete");
+                    print("[PAP3 1.0] LED init complete");
                 }
             };
+
+            # Only sample a new display at a packet boundary. Keep the four reports coherent.
             var papPump = func {
-                if (getprop("/sim/aero") != "737-800YV") { return; }
+                if (!profile.supported()) { return; }
                 var firstTick = lightStage == 0;
                 updateLights();
                 if (firstTick) { return; }
-                # Keep one snapshot until COMMIT. Pick up the latest value next cycle.
-                if (phase == 1) {
-                    var a = getprop(altPath);
-                    if (a == nil) { return; }
-                    a = math.floor(a+0.5);
-                    if (a < 0 or a > 99999) { return; }
-                    var h = getprop(hdgPath);
-                    if (h == nil or h < 0 or h > 360) {
-                        h = -1;
-                    } else {
-                        h = math.floor(h+0.5);
-                    }
-                    var mode = getprop(modePath);
-                    var speed = readSpeed(mode);
-                    var mach = mode ? 1 : 0;
-                    var vs = nil;
-                    if (getprop(vertPath) == 1) {
-                        vs = getprop(vsPath);
-                        if (vs != nil) {
-                            vs = math.floor(vs+0.5);
-                            if (math.abs(vs) > 9999) { vs = nil; }
-                        }
-                    }
-                    var captain = readCourse(0);
-                    var officer = readCourse(1);
-                    if (captain == leftSnapshot and officer == rightSnapshot and
-                        a == snapshot and h == hdgSnapshot and speed == speedSnapshot and mach == machSnapshot and vs == vsSnapshot) { return; }
-                    leftSnapshot = captain;
-                    rightSnapshot = officer;
-                    vsSnapshot = vs;
-                    speedSnapshot = speed;
-                    machSnapshot = mach;
-                    hdgSnapshot = h;
-                    snapshot = a;
-                    print("[PAP3 0.9.4] LCD ALT = ", snapshot, " HDG = ", hdgSnapshot, " SPD = ", speed, " MACH = ", mach, " VS = ", (vs == nil ? "off" : vs), " CRS L/R = ", captain, "/", officer);
-                }
+                if (phase == 1 and !changed(profile.readDisplay())) { return; }
                 triggerP("/input/pap3/tx");
             };
-            papTimer = maketimer(0.03, papPump);
+
+            # Read once on device open. 30 ms reproduces the v0.9.4 cadence.
+            var intervalMs = getprop("/input/pap3/interval-ms");
+            if (intervalMs == nil or intervalMs < 10 or intervalMs > 100) { intervalMs = 15; }
+            papTimer = maketimer(intervalMs / 1000.0, papPump);
             papTimer.start();
+            print("[PAP3 1.0] READY interval-ms=", intervalMs);
         ]]></open>
-        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.9.4] DEVICE DISCONNECTED!");</close>
+        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 1.0] DEVICE DISCONNECTED!");</close>
     </nasal>
     <event>
         <name>button-20</name>
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustSpeed(-1);</script>
+            <script>profile.adjustSpeed(-1);</script>
         </binding>
     </event>
     <event>
@@ -422,7 +453,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustSpeed(1);</script>
+            <script>profile.adjustSpeed(1);</script>
         </binding>
     </event>
     <event>
@@ -430,7 +461,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustHeading(-1);</script>
+            <script>profile.adjustHeading(-1);</script>
         </binding>
     </event>
     <event>
@@ -438,7 +469,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustHeading(1);</script>
+            <script>profile.adjustHeading(1);</script>
         </binding>
     </event>
     <event>
@@ -446,7 +477,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustAltitude(-100);</script>
+            <script>profile.adjustAltitude(-100);</script>
         </binding>
     </event>
     <event>
@@ -454,7 +485,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustAltitude(100);</script>
+            <script>profile.adjustAltitude(100);</script>
         </binding>
     </event>
     <event>
@@ -462,7 +493,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustVS(-100);</script>
+            <script>profile.adjustVS(-100);</script>
         </binding>
     </event>
     <event>
@@ -470,7 +501,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustVS(100);</script>
+            <script>profile.adjustVS(100);</script>
         </binding>
     </event>
     <event>
@@ -478,7 +509,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustCourse(0,-1);</script>
+            <script>profile.adjustCourse(0,-1);</script>
         </binding>
     </event>
     <event>
@@ -486,7 +517,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustCourse(0,1);</script>
+            <script>profile.adjustCourse(0,1);</script>
         </binding>
     </event>
     <event>
@@ -494,7 +525,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustCourse(1,-1);</script>
+            <script>profile.adjustCourse(1,-1);</script>
         </binding>
     </event>
     <event>
@@ -502,7 +533,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>adjustCourse(1,1);</script>
+            <script>profile.adjustCourse(1,1);</script>
         </binding>
     </event>
     <event>
@@ -510,7 +541,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>toggleCmd(1);</script>
+            <script>profile.toggleCmd(1);</script>
         </binding>
     </event>
     <event>
@@ -518,7 +549,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>pressMode("buttonHDG");</script>
+            <script>profile.pressMode("buttonHDG");</script>
         </binding>
     </event>
     <event>
@@ -526,7 +557,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>pressMode("buttonLNAV");</script>
+            <script>profile.pressMode("buttonLNAV");</script>
         </binding>
     </event>
     <event>
@@ -534,7 +565,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>pressMode("buttonVORLOC");</script>
+            <script>profile.pressMode("buttonVORLOC");</script>
         </binding>
     </event>
     <event>
@@ -542,7 +573,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>pressMode("buttonAPPR");</script>
+            <script>profile.pressMode("buttonAPPR");</script>
         </binding>
     </event>
     <event>
@@ -550,7 +581,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>toggleCmd(2);</script>
+            <script>profile.toggleCmd(2);</script>
         </binding>
     </event>
     <event>
@@ -558,7 +589,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>pressMode("buttonN1");</script>
+            <script>profile.pressMode("buttonN1");</script>
         </binding>
     </event>
     <event>
@@ -566,7 +597,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>pressMode("buttonSPD");</script>
+            <script>profile.pressMode("buttonSPD");</script>
         </binding>
     </event>
     <event>
@@ -574,7 +605,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>pressMode("buttonLVLCH");</script>
+            <script>profile.pressMode("buttonLVLCH");</script>
         </binding>
     </event>
     <event>
@@ -582,7 +613,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>pressMode("buttonALT");</script>
+            <script>profile.pressMode("buttonALT");</script>
         </binding>
     </event>
     <event>
@@ -590,7 +621,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>pressMode("buttonVS");</script>
+            <script>profile.pressMode("buttonVS");</script>
         </binding>
     </event>
     <event>
@@ -598,7 +629,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>changeOver();</script>
+            <script>profile.changeOver();</script>
         </binding>
     </event>
     <event>
@@ -606,7 +637,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>toggleCWS(0);</script>
+            <script>profile.toggleCWS(0);</script>
         </binding>
     </event>
     <event>
@@ -614,7 +645,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>toggleCWS(1);</script>
+            <script>profile.toggleCWS(1);</script>
         </binding>
     </event>
     <event>
@@ -622,12 +653,12 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>setFD(1,1);</script>
+            <script>profile.setFD(1,1);</script>
         </binding>
         <mod-up>
             <binding>
                 <command>nasal</command>
-                <script>setFD(1,0);</script>
+                <script>profile.setFD(1,0);</script>
             </binding>
         </mod-up>
     </event>
@@ -636,12 +667,12 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>setFD(2,1);</script>
+            <script>profile.setFD(2,1);</script>
         </binding>
         <mod-up>
             <binding>
                 <command>nasal</command>
-                <script>setFD(2,0);</script>
+                <script>profile.setFD(2,0);</script>
             </binding>
         </mod-up>
     </event>
@@ -650,7 +681,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>disconnectBar();</script>
+            <script>profile.disconnectBar();</script>
         </binding>
     </event>
     <event>
@@ -658,7 +689,7 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>toggleArm();</script>
+            <script>profile.toggleArm();</script>
         </binding>
     </event>
     <report>
