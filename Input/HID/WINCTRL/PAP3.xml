@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PropertyList>
+    <vendor-id>4098</vendor-id>
+    <model-id>BF0F</model-id>
+    <vendor-name>Winwing</vendor-name>
+    <model-name>WINCTRL 3N PAP</model-name>
+    <name>Winwing WINCTRL 3N PAP</name>
+    <name>WINCTRL 3N PAP</name>
+    <debug-events type="bool">false</debug-events>
+    <hid-debug-raw type="bool">false</hid-debug-raw>
+    <nasal>
+        <open><![CDATA[
+            print("[PAP3] DEVICE CONNECTED!");
+            var altPath = "/it-autoflight/input/alt";
+            var adjustAltitude = func(delta) {
+                var aero = getprop("/sim/aero");
+                if (aero != "737-800YV") {
+                    print("[PAP3] Expected 737-800YV, /sim/aero = ", aero);
+                    return;
+                }
+                var alt = getprop(altPath);
+                if (alt == nil) {
+                    print("[PAP3] ALT property not found: ", altPath);
+                    return;
+                }
+                alt += delta;
+                if (alt < 0) { alt = 0; }
+                if (alt > 49900) { alt = 49900; }
+                setprop(altPath, alt);
+                print("[PAP3] ALT = ", getprop(altPath));
+            };
+        ]]></open>
+        <close>print("[PAP3] DEVICE DISCONNECTED!");</close>
+    </nasal>
+    <event>
+        <name>button-23</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>adjustAltitude(-100);</script>
+        </binding>
+    </event>
+    <event>
+        <name>button-24</name>
+        <repeatable type="bool">false</repeatable>
+        <binding>
+            <command>nasal</command>
+            <script>adjustAltitude(100);</script>
+        </binding>
+    </event>
+</PropertyList>
