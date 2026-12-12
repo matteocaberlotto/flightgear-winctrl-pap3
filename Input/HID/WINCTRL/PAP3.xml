@@ -10,69 +10,84 @@
     <hid-debug-raw type="bool">false</hid-debug-raw>
     <nasal>
         <open><![CDATA[
+            print("[PAP3 0.3] READY DEC=24 INC=25");
             var altPath = "/it-autoflight/input/alt";
-            var decButton = -1;
-            var incButton = -1;
-            print("[PAP3 0.2.1] READY - turn ALT counterclockwise first");
-            var papStep = func(btn) {
-                var a = getprop(altPath);
-                print("[PAP3 0.2.1] button-", btn, " before=", a);
-                if (getprop("/sim/aero") != "737-800YV" or a == nil) {
-                    print("[PAP3 0.2.1] check aircraft ", getprop("/sim/aero"), " and ", altPath);
+            var adjustAltitude = func(delta) {
+                var aero = getprop("/sim/aero");
+                if (aero != "737-800YV") {
+                    print("[PAP3 0.3] Expected 737-800YV, /sim/aero = ", aero);
                     return;
                 }
-                if (decButton == -1) {
-                    decButton = btn;
-                    print("[PAP3 0.2.1] DEC=", btn, " now turn ALT clockwise");
+                var alt = getprop(altPath);
+                if (alt == nil) {
+                    print("[PAP3 0.3] ALT property not found: ", altPath);
                     return;
                 }
-                if (incButton == -1) {
-                    if (btn == decButton) {
-                        print("[PAP3 0.2.1] same button, waiting for clockwise");
-                        return;
-                    }
-                    if (btn != decButton+1 and btn != decButton-1) {
-                        print("[PAP3 0.2.1] unexpected pair, restart with ALT counterclockwise");
-                        decButton = -1;
-                        return;
-                    }
-                    incButton = btn;
-                    print("[PAP3 0.2.1] CAL OK DEC=", decButton, " INC=", incButton);
-                    return;
-                }
-                if (btn != decButton and btn != incButton) { return; }
-                var delta = (btn == decButton) ? -100 : 100;
-                var target = a + delta;
-                if (target < 0) { target = 0; }
-                if (target > 49900) { target = 49900; }
-                setprop(altPath, target);
-                print("[PAP3 0.2.1] button-", btn, " before=", a, " delta=", delta, " target=", target, " after=", getprop(altPath));
+                alt += delta;
+                if (alt < 0) { alt = 0; }
+                if (alt > 49900) { alt = 49900; }
+                setprop(altPath, alt);
+                print("[PAP3 0.3] ALT = ", getprop(altPath));
             };
+
+            # FlightGear supplies the report ID. Payloads exclude that byte.
+            var papBytes = func(v) {
+                var out = "";
+                foreach (var x; v) { out = out ~ chr(x); }
+                return out;
+            };
+            var papFrames = [
+                [0,1,18,15,191,0,0,4,1,0,0,38,204,0,0,0,1,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                [0,2,56,15,191,0,0,2,1,0,0,223,162,80,0,0,176,0,0,0,0,0,0,0,0,0,0,0,0,3,192,0,0,0,192,0,0,2,0,0,0,3,64,0,0,5,192,0,0,7,128,0,0,3,64,0,0,0,0,0,0,0,0],
+                [0,3,56,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                [0,4,56,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                [0,5,42,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,15,191,0,0,3,1,0,0,223,162,80,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+            ];
+            var papLabels = ["INIT","ALT 12345","PAD 1","PAD 2","COMMIT"];
+            var papIndex = 0;
+            var papLight = func {
+                print("[PAP3 0.3] prepare ID=2 LCD brightness");
+                return papBytes([15,191,0,0,3,73,1,255,0,0,0,0,0]);
+            };
+            var papLCD = func {
+                var i = papIndex;
+                if (i > 4) { i = 4; }
+                var data = papBytes(papFrames[i]);
+                print("[PAP3 0.3] prepare ID=240 seq=", i+1, " ", papLabels[i], " bytes=", size(data));
+                if (papIndex < 5) { papIndex += 1; }
+                return data;
+            };
+            var papRoot = "/input/pap3/";
+            var papTicks = 0;
+            var papTimer = nil;
+            var papPump = func {
+                if (getprop("/sim/aero") != "737-800YV") { return; }
+                papTicks += 1;
+                if (papTicks == 1) {
+                    print("[PAP3 0.3] starting LCD test");
+                    var key = papRoot ~ "light";
+                    setprop(key, getprop(key)==1 ? 2 : 1);
+                    return;
+                }
+                if (papIndex >= 5 or papTicks > 15) {
+                    print("[PAP3 0.3] LCD frames prepared: ", papIndex, "/5");
+                    papTimer.stop();
+                    return;
+                }
+                var trigger = papRoot ~ "tx";
+                setprop(trigger, getprop(trigger)==1 ? 2 : 1);
+            };
+            papTimer = maketimer(0.20, papPump);
+            papTimer.start();
         ]]></open>
-        <close>print("[PAP3 0.2.1] CLOSED");</close>
+        <close>if (papTimer != nil) { papTimer.stop(); } print("[PAP3 0.3] DEVICE DISCONNECTED!");</close>
     </nasal>
-    <event>
-        <name>button-22</name>
-        <repeatable type="bool">false</repeatable>
-        <binding>
-            <command>nasal</command>
-            <script>papStep(22);</script>
-        </binding>
-    </event>
-    <event>
-        <name>button-23</name>
-        <repeatable type="bool">false</repeatable>
-        <binding>
-            <command>nasal</command>
-            <script>papStep(23);</script>
-        </binding>
-    </event>
     <event>
         <name>button-24</name>
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>papStep(24);</script>
+            <script>adjustAltitude(-100);</script>
         </binding>
     </event>
     <event>
@@ -80,7 +95,19 @@
         <repeatable type="bool">false</repeatable>
         <binding>
             <command>nasal</command>
-            <script>papStep(25);</script>
+            <script>adjustAltitude(100);</script>
         </binding>
     </event>
+    <report>
+        <report-id type="int">2</report-id>
+        <report-type>output</report-type>
+        <watch>/input/pap3/light</watch>
+        <nasal-function>papLight</nasal-function>
+    </report>
+    <report>
+        <report-id type="int">240</report-id>
+        <report-type>output</report-type>
+        <watch>/input/pap3/tx</watch>
+        <nasal-function>papLCD</nasal-function>
+    </report>
 </PropertyList>
