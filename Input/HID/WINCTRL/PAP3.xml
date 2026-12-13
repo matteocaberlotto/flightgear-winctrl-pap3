@@ -18,7 +18,7 @@
                     if (!supported()) { return; }
                     var alt = getprop(altPath);
                     if (alt == nil) {
-                        print("[PAP3 1.4.1-alpha4] ALT property not found: ", altPath);
+                        print("[PAP3 1.4.1-alpha5] ALT property not found: ", altPath);
                         return;
                     }
                     alt += delta;
@@ -32,7 +32,7 @@
                     if (!supported()) { return; }
                     var h = getprop(hdgPath);
                     if (h == nil) {
-                        print("[PAP3 1.4.1-alpha4] HDG property not found: ", hdgPath);
+                        print("[PAP3 1.4.1-alpha5] HDG property not found: ", hdgPath);
                         return;
                     }
                     h = math.floor(h+0.5) + delta;
@@ -58,7 +58,7 @@
                     var mode = getprop(modePath);
                     var n = readSpeed(mode);
                     if (n < 0) {
-                        print("[PAP3 1.4.1-alpha4] Check kts-mach, spd-kts and spd-mach");
+                        print("[PAP3 1.4.1-alpha5] Check kts-mach, spd-kts and spd-mach");
                         return;
                     }
                     n += delta;
@@ -76,7 +76,7 @@
                     if (!supported()) { return; }
                     var v = getprop(vsPath);
                     if (v == nil) {
-                        print("[PAP3 1.4.1-alpha4] Missing ", vsPath);
+                        print("[PAP3 1.4.1-alpha5] Missing ", vsPath);
                         return;
                     }
                     v += delta;
@@ -96,7 +96,7 @@
                     if (!supported()) { return; }
                     var c = readCourse(side);
                     if (c < 0) {
-                        print("[PAP3 1.4.1-alpha4] Invalid course: ", coursePaths[side]);
+                        print("[PAP3 1.4.1-alpha5] Invalid course: ", coursePaths[side]);
                         return;
                     }
                     setprop(coursePaths[side], math.fmod(c+delta+360,360));
@@ -108,7 +108,7 @@
                     var path = "/it-autoflight/input/ap" ~ channel;
                     var current = getprop(path);
                     if (current == nil) {
-                        print("[PAP3 1.4.1-alpha4] Missing ", path);
+                        print("[PAP3 1.4.1-alpha5] Missing ", path);
                         return;
                     }
                     setprop(path, current ? 0 : 1);
@@ -142,7 +142,7 @@
                     if (contains(globals, "itaf") and contains(itaf, name)) {
                         itaf[name]();
                     } else {
-                        print("[PAP3 1.4.1-alpha4] Missing itaf.", name);
+                        print("[PAP3 1.4.1-alpha5] Missing itaf.", name);
                     }
                 };
 
@@ -151,7 +151,7 @@
                     if (!supported()) { return; }
                     var mode = getprop(modePath);
                     if (mode == nil) {
-                        print("[PAP3 1.4.1-alpha4] Missing ", modePath);
+                        print("[PAP3 1.4.1-alpha5] Missing ", modePath);
                         return;
                     }
                     setprop(modePath, mode ? 0 : 1);
@@ -261,7 +261,7 @@
                     }
                     if (status != lastStatus) {
                         lastStatus = status;
-                        print("[PAP3 1.4.1-alpha4] A320 ",status," ALT=",getprop(altPath));
+                        print("[PAP3 1.4.1-alpha5] A320 ",status," ALT=",getprop(altPath));
                     }
                     return status == "FCU ready";
                 };
@@ -339,10 +339,10 @@
                 var runFCU = func(action) {
                     if (!ready()) { return; }
                     if (!contains(fcu.FCUController, action)) {
-                        print("[PAP3 1.4.1-alpha4] Missing FCU action ",action);
+                        print("[PAP3 1.4.1-alpha5] Missing FCU action ",action);
                         return;
                     }
-                    print("[PAP3 1.4.1-alpha4] FCU ",action);
+                    print("[PAP3 1.4.1-alpha5] FCU ",action);
                     # Dot calls bind Nasal me to the FCU controller.
                     var ctrl = fcu.FCUController;
                     if (action == "AP1") { ctrl.AP1(); }
@@ -378,7 +378,7 @@
                     if (!ready()) { return; }
                     var before = getprop(outputRoot ~ "athr");
                     runFCU("ATHR");
-                    print("[PAP3 1.4.1-alpha4] A/THR before=",before,
+                    print("[PAP3 1.4.1-alpha5] A/THR before=",before,
                           " request=",getprop(inputRoot ~ "athr"));
                 };
                 var changeOver = func { runFCU("IASMach"); };
@@ -536,7 +536,7 @@
                     if (!supported() or pair==nil) { return; }
                     var aircraft = globals[module];
                     if (aircraft==nil or aircraft["afds"]==nil) {
-                        print("[PAP3 1.4.1-alpha4] Missing ",module,".afds for ",key);
+                        print("[PAP3 1.4.1-alpha5] Missing ",module,".afds for ",key);
                         return;
                     }
                     aircraft.afds.input(pair[0],pair[1]);
@@ -959,7 +959,7 @@
             foreach (var label; ledNames) { ledLast[label] = 0; }
             var papLight = func {
                 if (lightChannel==0 and (profile==b757Profile or profile==b767Profile)) {
-                    print("[PAP3] MCP4 HID channel=0 PWM=",lightValue);
+                    print("[PAP3] MCP5 HID channel=0 PWM=",lightValue);
                 }
                 var data = papBytes([15,191,0,0,3,73,lightChannel,lightValue,0,0,0,0,0]);
                 lightPending = 0;
@@ -977,13 +977,31 @@
             };
             # Channel 0 illuminates the legends. Channels 1 and 2 stay independent.
             var lastBacklight = -1;
-            var oldMcp = nil;
-            var oldMcp2 = nil;
-            var recheckMcp = 0;
-            # Track only integral lighting knobs, never digit or flood controls.
-            var prevFCU = nil;
-            var prevMain = nil;
-            var useMain = 0;
+            setprop("/input/pap3/version","1.4.1-alpha5");
+            var previousA = nil;
+            var previousB = nil;
+            var chosen = 0;
+            var dimProfile = nil;
+            var pickDimmer = func(a,b,nameA,nameB) {
+                var init = dimProfile!=profile;
+                if (init) { chosen=0; dimProfile=profile; }
+                var movedA = !init and a!=nil and previousA!=nil and math.abs(a-previousA)>0.001;
+                var movedB = !init and b!=nil and previousB!=nil and math.abs(b-previousB)>0.001;
+                if (chosen==0 and movedA!=movedB) { chosen=movedA ? 1 : 2; }
+                var value = chosen==2 or (chosen==0 and a==nil) ? b : a;
+                if (init or movedA or movedB) {
+                    var src = chosen==0 ? "READY" : (chosen==1 ? nameA : nameB);
+                    var msg = "PAP3 A5 " ~ src ~ " | " ~ nameA ~ "=" ~
+                        (a==nil ? "-" : math.floor(a*100+0.5)) ~ " " ~ nameB ~ "=" ~
+                        (b==nil ? "-" : math.floor(b*100+0.5));
+                    setprop("/input/pap3/dimmer-status",msg);
+                    setprop("/sim/messages/copilot",msg);
+                    print(msg);
+                }
+                previousA=a;
+                previousB=b;
+                return value;
+            };
             var panelLevel = func {
                 var value = getprop("/input/pap3/backlight");
                 if (value != nil and value >= 0) { return value; }
@@ -997,15 +1015,7 @@
                     var m = getprop(path ~ "main-panel-knb");
                     if (f==nil) { f=getprop(path ~ "fcu-panel-norm"); }
                     if (m==nil) { m=getprop(path ~ "main-panel-norm"); }
-                    if (f==nil) { useMain=1; }
-                    elsif (m==nil or f!=prevFCU) { useMain=0; }
-                    elsif (m!=prevMain) { useMain=1; }
-                    if (f!=prevFCU or m!=prevMain) {
-                        print("[PAP3] A320 dimmer FCU=",f," MAIN=",m," source=",useMain ? "MAIN" : "FCU");
-                        prevFCU=f;
-                        prevMain=m;
-                    }
-                    value = useMain ? m : f;
+                    value = pickDimmer(f,m,"FCU","MAIN");
                 } elsif (profile == tripleSeven) {
                     var volts = getprop("/systems/electrical/CPT-FLT-INST");
                     if (volts!=nil and volts<=24) { return 0; }
@@ -1017,8 +1027,8 @@
                     if (value==nil and skyhawk) { value=getprop("/sim/model/c172p/lighting/ap"); }
                     if (value==nil) { value=getprop("/systems/electrical/outputs/radio-lights-norm"); }
                 } else {
-                    # Inner ring illuminates lettering. The outer ring is flood only.
-                    value = getprop(path ~ "mcp2-panel-norm");
+                    value = pickDimmer(getprop(path ~ "mcp2-panel-norm"),
+                                       getprop(path ~ "mcp-panel-norm"),"MCP2","MCP");
                 }
                 return value==nil ? 0 : value;
             };
@@ -1049,31 +1059,13 @@
                 if (lightStage == 19) {
                     lightStage = 20;
                     sendLight(2,255);
-                    print("[PAP3 1.4.1-alpha4] LED init complete");
+                    print("[PAP3 1.4.1-alpha5] LED init complete");
                     return;
                 }
                 var level = panelLevel();
                 var pwm = level<=0 ? 0 : (level>=1 ? 255 : math.floor(level*255+0.5));
-                var twin = profile==b757Profile or profile==b767Profile;
-                var refresh = 0;
-                if (twin) {
-                    var m1 = getprop("/controls/lighting/mcp-panel-norm");
-                    var m2 = getprop("/controls/lighting/mcp2-panel-norm");
-                    if (m1!=oldMcp or m2!=oldMcp2 or lastBacklight<0) {
-                        print("[PAP3] MCP4 ",getprop("/sim/aero")," MCP=",m1," MCP2=",m2,
-                              " override=",getprop("/input/pap3/backlight")," target=",pwm);
-                        if (m1!=oldMcp) {
-                            refresh=1;
-                            recheckMcp=25;
-                        }
-                        oldMcp=m1;
-                        oldMcp2=m2;
-                    } elsif (recheckMcp>0) {
-                        recheckMcp-=1;
-                        if (recheckMcp==0) { refresh=1; }
-                    }
-                } else { recheckMcp=0; }
-                if (pwm != lastBacklight or refresh) {
+                if (pwm != lastBacklight) {
+                    setprop("/input/pap3/backlight-pwm",pwm);
                     lastBacklight = pwm;
                     sendLight(0,pwm);
                     if (profile==airbus or profile==cessna) {
@@ -1100,7 +1092,7 @@
                 frame = {alt:-1,hdg:-1,speed:-1,mach:0,vs:nil,left:-1,right:-1};
                 phase = 1;
                 triggerP("/input/pap3/tx");
-                print("[PAP3 1.4.1-alpha4] blackout requested");
+                print("[PAP3 1.4.1-alpha5] blackout requested");
             };
             var darkLED = func { return papBytes([15,191,0,0,3,73,2,0,0,0,0,0,0]); };
             var darkPanel = func { return papBytes([15,191,0,0,3,73,0,0,0,0,0,0,0]); };
@@ -1112,7 +1104,7 @@
                 foreach (var label; ledNames) { ledLast[label] = 0; }
                 phase = 0;
                 fresh = 1;
-                print("[PAP3 1.4.1-alpha4] restoring panel");
+                print("[PAP3 1.4.1-alpha5] restoring panel");
             };
             var dialogWatch = setlistener(dialogKey,func {
                 if (getprop(dialogKey) == "exit") { parkPanel(); }
@@ -1131,8 +1123,9 @@
                 }
                 var currentAero = getprop("/sim/aero");
                 if (currentAero != lastAero) {
+                    dimProfile=nil;
                     lastAero = currentAero;
-                    print("[PAP3 1.4.1-alpha4] aero=",currentAero);
+                    print("[PAP3 1.4.1-alpha5] aero=",currentAero);
                 }
                 # Aircraft code can load after the HID device opens.
                 if (!profile.supported()) {
@@ -1152,7 +1145,7 @@
                         return;
                     }
                     fresh = 1;
-                    print("[PAP3 1.4.1-alpha4] profile ", getprop("/sim/aero"));
+                    print("[PAP3 1.4.1-alpha5] profile ", getprop("/sim/aero"));
                 }
                 var firstTick = lightStage == 0;
                 updateLights();
@@ -1166,13 +1159,13 @@
             if (intervalMs == nil or intervalMs < 10 or intervalMs > 100) { intervalMs = 10; }
             papTimer = maketimer(intervalMs / 1000.0, papPump);
             papTimer.start();
-            print("[PAP3 1.4.1-alpha4] READY interval-ms=", intervalMs);
+            print("[PAP3 1.4.1-alpha5] READY interval-ms=", intervalMs);
         ]]></open>
         <close><![CDATA[
             if (papTimer != nil) { papTimer.stop(); }
             removelistener(dialogWatch);
             removelistener(exitWatch);
-            print("[PAP3 1.4.1-alpha4] DEVICE DISCONNECTED!");
+            print("[PAP3 1.4.1-alpha5] DEVICE DISCONNECTED!");
         ]]></close>
     </nasal>
     <event>
