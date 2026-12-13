@@ -18,7 +18,7 @@
                     if (!supported()) { return; }
                     var alt = getprop(altPath);
                     if (alt == nil) {
-                        print("[PAP3 1.4.1-alpha2] ALT property not found: ", altPath);
+                        print("[PAP3 1.4.1-alpha3] ALT property not found: ", altPath);
                         return;
                     }
                     alt += delta;
@@ -32,7 +32,7 @@
                     if (!supported()) { return; }
                     var h = getprop(hdgPath);
                     if (h == nil) {
-                        print("[PAP3 1.4.1-alpha2] HDG property not found: ", hdgPath);
+                        print("[PAP3 1.4.1-alpha3] HDG property not found: ", hdgPath);
                         return;
                     }
                     h = math.floor(h+0.5) + delta;
@@ -58,7 +58,7 @@
                     var mode = getprop(modePath);
                     var n = readSpeed(mode);
                     if (n < 0) {
-                        print("[PAP3 1.4.1-alpha2] Check kts-mach, spd-kts and spd-mach");
+                        print("[PAP3 1.4.1-alpha3] Check kts-mach, spd-kts and spd-mach");
                         return;
                     }
                     n += delta;
@@ -76,7 +76,7 @@
                     if (!supported()) { return; }
                     var v = getprop(vsPath);
                     if (v == nil) {
-                        print("[PAP3 1.4.1-alpha2] Missing ", vsPath);
+                        print("[PAP3 1.4.1-alpha3] Missing ", vsPath);
                         return;
                     }
                     v += delta;
@@ -96,7 +96,7 @@
                     if (!supported()) { return; }
                     var c = readCourse(side);
                     if (c < 0) {
-                        print("[PAP3 1.4.1-alpha2] Invalid course: ", coursePaths[side]);
+                        print("[PAP3 1.4.1-alpha3] Invalid course: ", coursePaths[side]);
                         return;
                     }
                     setprop(coursePaths[side], math.fmod(c+delta+360,360));
@@ -108,7 +108,7 @@
                     var path = "/it-autoflight/input/ap" ~ channel;
                     var current = getprop(path);
                     if (current == nil) {
-                        print("[PAP3 1.4.1-alpha2] Missing ", path);
+                        print("[PAP3 1.4.1-alpha3] Missing ", path);
                         return;
                     }
                     setprop(path, current ? 0 : 1);
@@ -142,7 +142,7 @@
                     if (contains(globals, "itaf") and contains(itaf, name)) {
                         itaf[name]();
                     } else {
-                        print("[PAP3 1.4.1-alpha2] Missing itaf.", name);
+                        print("[PAP3 1.4.1-alpha3] Missing itaf.", name);
                     }
                 };
 
@@ -151,7 +151,7 @@
                     if (!supported()) { return; }
                     var mode = getprop(modePath);
                     if (mode == nil) {
-                        print("[PAP3 1.4.1-alpha2] Missing ", modePath);
+                        print("[PAP3 1.4.1-alpha3] Missing ", modePath);
                         return;
                     }
                     setprop(modePath, mode ? 0 : 1);
@@ -261,7 +261,7 @@
                     }
                     if (status != lastStatus) {
                         lastStatus = status;
-                        print("[PAP3 1.4.1-alpha2] A320 ",status," ALT=",getprop(altPath));
+                        print("[PAP3 1.4.1-alpha3] A320 ",status," ALT=",getprop(altPath));
                     }
                     return status == "FCU ready";
                 };
@@ -339,10 +339,10 @@
                 var runFCU = func(action) {
                     if (!ready()) { return; }
                     if (!contains(fcu.FCUController, action)) {
-                        print("[PAP3 1.4.1-alpha2] Missing FCU action ",action);
+                        print("[PAP3 1.4.1-alpha3] Missing FCU action ",action);
                         return;
                     }
-                    print("[PAP3 1.4.1-alpha2] FCU ",action);
+                    print("[PAP3 1.4.1-alpha3] FCU ",action);
                     # Dot calls bind Nasal me to the FCU controller.
                     var ctrl = fcu.FCUController;
                     if (action == "AP1") { ctrl.AP1(); }
@@ -378,7 +378,7 @@
                     if (!ready()) { return; }
                     var before = getprop(outputRoot ~ "athr");
                     runFCU("ATHR");
-                    print("[PAP3 1.4.1-alpha2] A/THR before=",before,
+                    print("[PAP3 1.4.1-alpha3] A/THR before=",before,
                           " request=",getprop(inputRoot ~ "athr"));
                 };
                 var changeOver = func { runFCU("IASMach"); };
@@ -536,7 +536,7 @@
                     if (!supported() or pair==nil) { return; }
                     var aircraft = globals[module];
                     if (aircraft==nil or aircraft["afds"]==nil) {
-                        print("[PAP3 1.4.1-alpha2] Missing ",module,".afds for ",key);
+                        print("[PAP3 1.4.1-alpha3] Missing ",module,".afds for ",key);
                         return;
                     }
                     aircraft.afds.input(pair[0],pair[1]);
@@ -974,6 +974,10 @@
             };
             # Channel 0 illuminates the legends. Channels 1 and 2 stay independent.
             var lastBacklight = -1;
+            # Track only integral lighting knobs, never digit or flood controls.
+            var prevFCU = nil;
+            var prevMain = nil;
+            var useMain = 0;
             var panelLevel = func {
                 var value = getprop("/input/pap3/backlight");
                 if (value != nil and value >= 0) { return value; }
@@ -983,8 +987,19 @@
                     value = getprop(path ~ "panel-light");
                     if (value==nil) { value=getprop(path ~ "panel-lights"); }
                 } elsif (profile == airbus) {
-                    value = getprop(path ~ "fcu-panel-knb");
-                    if (value==nil) { value=getprop(path ~ "fcu-panel-norm"); }
+                    var f = getprop(path ~ "fcu-panel-knb");
+                    var m = getprop(path ~ "main-panel-knb");
+                    if (f==nil) { f=getprop(path ~ "fcu-panel-norm"); }
+                    if (m==nil) { m=getprop(path ~ "main-panel-norm"); }
+                    if (f==nil) { useMain=1; }
+                    elsif (m==nil or f!=prevFCU) { useMain=0; }
+                    elsif (m!=prevMain) { useMain=1; }
+                    if (f!=prevFCU or m!=prevMain) {
+                        print("[PAP3] A320 dimmer FCU=",f," MAIN=",m," source=",useMain ? "MAIN" : "FCU");
+                        prevFCU=f;
+                        prevMain=m;
+                    }
+                    value = useMain ? m : f;
                 } elsif (profile == tripleSeven) {
                     var volts = getprop("/systems/electrical/CPT-FLT-INST");
                     if (volts!=nil and volts<=24) { return 0; }
@@ -996,8 +1011,8 @@
                     if (value==nil and skyhawk) { value=getprop("/sim/model/c172p/lighting/ap"); }
                     if (value==nil) { value=getprop("/systems/electrical/outputs/radio-lights-norm"); }
                 } else {
-                    value = getprop(path ~ "mcp-panel-norm");
-                    if (value==nil) { value=getprop(path ~ "mcp2-panel-norm"); }
+                    # Inner ring illuminates lettering. The outer ring is flood only.
+                    value = getprop(path ~ "mcp2-panel-norm");
                 }
                 return value==nil ? 0 : value;
             };
@@ -1028,7 +1043,7 @@
                 if (lightStage == 19) {
                     lightStage = 20;
                     sendLight(2,255);
-                    print("[PAP3 1.4.1-alpha2] LED init complete");
+                    print("[PAP3 1.4.1-alpha3] LED init complete");
                     return;
                 }
                 var level = panelLevel();
@@ -1060,7 +1075,7 @@
                 frame = {alt:-1,hdg:-1,speed:-1,mach:0,vs:nil,left:-1,right:-1};
                 phase = 1;
                 triggerP("/input/pap3/tx");
-                print("[PAP3 1.4.1-alpha2] blackout requested");
+                print("[PAP3 1.4.1-alpha3] blackout requested");
             };
             var darkLED = func { return papBytes([15,191,0,0,3,73,2,0,0,0,0,0,0]); };
             var darkPanel = func { return papBytes([15,191,0,0,3,73,0,0,0,0,0,0,0]); };
@@ -1072,7 +1087,7 @@
                 foreach (var label; ledNames) { ledLast[label] = 0; }
                 phase = 0;
                 fresh = 1;
-                print("[PAP3 1.4.1-alpha2] restoring panel");
+                print("[PAP3 1.4.1-alpha3] restoring panel");
             };
             var dialogWatch = setlistener(dialogKey,func {
                 if (getprop(dialogKey) == "exit") { parkPanel(); }
@@ -1092,7 +1107,7 @@
                 var currentAero = getprop("/sim/aero");
                 if (currentAero != lastAero) {
                     lastAero = currentAero;
-                    print("[PAP3 1.4.1-alpha2] aero=",currentAero);
+                    print("[PAP3 1.4.1-alpha3] aero=",currentAero);
                 }
                 # Aircraft code can load after the HID device opens.
                 if (!profile.supported()) {
@@ -1112,7 +1127,7 @@
                         return;
                     }
                     fresh = 1;
-                    print("[PAP3 1.4.1-alpha2] profile ", getprop("/sim/aero"));
+                    print("[PAP3 1.4.1-alpha3] profile ", getprop("/sim/aero"));
                 }
                 var firstTick = lightStage == 0;
                 updateLights();
@@ -1126,13 +1141,13 @@
             if (intervalMs == nil or intervalMs < 10 or intervalMs > 100) { intervalMs = 10; }
             papTimer = maketimer(intervalMs / 1000.0, papPump);
             papTimer.start();
-            print("[PAP3 1.4.1-alpha2] READY interval-ms=", intervalMs);
+            print("[PAP3 1.4.1-alpha3] READY interval-ms=", intervalMs);
         ]]></open>
         <close><![CDATA[
             if (papTimer != nil) { papTimer.stop(); }
             removelistener(dialogWatch);
             removelistener(exitWatch);
-            print("[PAP3 1.4.1-alpha2] DEVICE DISCONNECTED!");
+            print("[PAP3 1.4.1-alpha3] DEVICE DISCONNECTED!");
         ]]></close>
     </nasal>
     <event>
