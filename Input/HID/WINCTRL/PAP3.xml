@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- PAP3 1.5.0 -->
+<!-- PAP3 1.6.0-alpha1 -->
 <PropertyList>
     <vendor-id>4098</vendor-id>
     <model-id>BF0F</model-id>
@@ -225,7 +225,10 @@
             };
 
             # Octal450 FCU. Let the aircraft select the step and enforce limits.
-            var makeA320 = func {
+            var makeAirbus = func(wide) {
+                var civil = {"A330-200-GE":1,"A330-200-PW":1,"A330-200-RR":1,
+                    "A330-200F-PW":1,"A330-200F-RR":1,"A330-300-GE":1,
+                    "A330-300-PW":1,"A330-300-RR":1};
                 var altPath = "/it-autoflight/input/alt";
                 var supported = func {
                     var aero = getprop("/sim/aero");
@@ -234,10 +237,19 @@
                     if (size(aero) >= 4 and substr(aero,0,4) == "FDE/") {
                         aero = substr(aero,4);
                     }
+                    if (wide) {
+                        return contains(civil,aero) and
+                            getprop("/sim/expected-aircraft-dir-name")=="Airbus_A330";
+                    }
                     return size(aero) >= 4 and substr(aero,0,4) == "A320";
                 };
                 var ready = func {
                     if (!supported()) { return 0; }
+                    if (wide) {
+                        var bus=getprop("/systems/electrical/bus/dc-ess");
+                        return bus!=nil and bus>=25 and contains(globals,"libraries") and
+                            libraries!=nil and libraries["APPanel"]!=nil and getprop(altPath)!=nil;
+                    }
                     if (!contains(globals,"fcu") or fcu == nil) {
                         return 0;
                     } elsif (!contains(fcu,"FCUController") or fcu.FCUController == nil) {
@@ -251,9 +263,10 @@
                     }
                     return 1;
                 };
+                var controller = func { return wide ? libraries.APPanel : fcu.FCUController; };
                 var adjustAltitude = func(delta) {
                     if (!ready()) { return; }
-                    fcu.FCUController.ALTAdjust(delta > 0 ? 1 : -1);
+                    controller().ALTAdjust(delta > 0 ? 1 : -1);
                 };
                 var inputRoot = "/it-autoflight/input/";
                 var customRoot = "/it-autoflight/custom/";
@@ -262,15 +275,15 @@
                                    "/instrumentation/nav[3]/radials/selected-deg"];
                 var adjustSpeed = func(delta) {
                     if (!ready()) { return; }
-                    var step = getprop(machPath) ? 10 : 1;
-                    fcu.FCUController.SPDAdjust(delta > 0 ? step : -step);
+                    var step = !wide and getprop(machPath) ? 10 : 1;
+                    controller().SPDAdjust(delta > 0 ? step : -step);
                 };
                 var adjustHeading = func(delta) {
-                    if (ready()) { fcu.FCUController.HDGAdjust(delta > 0 ? 1 : -1); }
+                    if (ready()) { controller().HDGAdjust(delta > 0 ? 1 : -1); }
                 };
                 var adjustVS = func(delta) {
                     # The FCU handles the first pull, V/S vs FPA and the limits.
-                    if (ready()) { fcu.FCUController.VSAdjust(delta > 0 ? -1 : 1); }
+                    if (ready()) { controller().VSAdjust(delta > 0 ? -1 : 1); }
                 };
                 var readAngle = func(path) {
                     var v = getprop(path);
@@ -283,22 +296,24 @@
                     if (angle < 0) { return; }
                     # Same VOR course and manual selection flag as MCDU RAD NAV.
                     setprop(coursePaths[side],math.fmod(angle+delta+360,360));
-                    if (contains(globals,"fmgc") and contains(fmgc,"FMGCInternal")) {
+                    if (wide) {
+                        setprop(side==0 ? "/FMGC/internal/vor1crs-set" : "/FMGC/internal/vor2crs-set",1);
+                    } elsif (contains(globals,"fmgc") and contains(fmgc,"FMGCInternal")) {
                         var vor = fmgc.FMGCInternal[side == 0 ? "VOR1" : "VOR2"];
                         if (vor != nil) { vor.crsSet = 1; }
                     }
                 };
                 # -1 is blank and -2 is a managed window with no preview.
                 var readSpeed = func(mach) {
-                    var path = inputRoot ~ (mach ? "mach" : "kts");
+                    var path = inputRoot ~ (wide ? "spd-" : "") ~ (mach ? "mach" : "kts");
                     if (getprop(inputRoot ~ "spd-managed")) {
-                        if (!getprop(customRoot ~ "show-spd")) { return -2; }
+                        if (wide or !getprop(customRoot ~ "show-spd")) { return -2; }
                         path = path ~ "-preview";
                     }
                     var v = getprop(path);
                     if (v == nil or v < 0) { return -1; }
-                    var n = math.floor(v * (mach ? 100 : 1) + 0.5);
-                    return n > (mach ? 99 : 999) ? -1 : n;
+                    var n = math.floor(v * (mach ? (wide ? 1000 : 100) : 1) + 0.5);
+                    return n > (mach and !wide ? 99 : 999) ? -1 : n;
                 };
                 var readDisplay = func {
                     var a = getprop(altPath);
@@ -318,17 +333,17 @@
                         }
                     }
                     return {alt:math.floor(a+0.5), hdg:h, speed:readSpeed(mach),
-                            mach:mach, vs:v, left:readAngle(coursePaths[0]),
+                            mach:wide and mach ? 3 : mach, vs:v, left:readAngle(coursePaths[0]),
                             right:readAngle(coursePaths[1]), trk:trk};
                 };
                 var outputRoot = "/it-autoflight/output/";
                 var runFCU = func(action) {
                     if (!ready()) { return; }
-                    if (!contains(fcu.FCUController, action)) {
+                    var ctrl = controller();
+                    if (!contains(ctrl, action)) {
                         return;
                     }
                     # Dot calls bind Nasal me to the FCU controller.
-                    var ctrl = fcu.FCUController;
                     if (action == "AP1") { ctrl.AP1(); }
                     elsif (action == "AP2") { ctrl.AP2(); }
                     elsif (action == "FD1") { ctrl.FD1(); }
@@ -370,6 +385,8 @@
                     buttonLVLCH:"ALTPull", buttonALT:"ALTPush", buttonVS:"VSPull"
                 };
                 var pressMode = func(name) {
+                    # ALTPush is an empty handler in this A330. Keep ALT HLD indication only.
+                    if (wide and name=="buttonALT") { return; }
                     if (contains(modes,name)) { runFCU(modes[name]); }
                 };
                 var toggleCWS = func(side) { runFCU(side == 0 ? "TRKFPA" : "VSPush"); };
@@ -377,14 +394,14 @@
                     if (!ready()) { return {}; }
                     var lat = getprop(outputRoot ~ "lat");
                     var vert = getprop(outputRoot ~ "vert");
-                    var loc = lat == 2 or getprop(outputRoot ~ "loc-arm");
-                    var approach = loc and (getprop(outputRoot ~ "gs-arm") or vert == 2 or vert == 6);
+                    var loc = lat == 2 or getprop(outputRoot ~ (wide ? "loc-armed" : "loc-arm"));
+                    var approach = wide ? (getprop(outputRoot ~ "appr-armed") or vert==2 or vert==6) : loc and (getprop(outputRoot ~ "gs-arm") or vert == 2 or vert == 6);
                     var managed = getprop(inputRoot ~ "spd-managed");
                     return {
                         cmdA:getprop(outputRoot ~ "ap1"), cmdB:getprop(outputRoot ~ "ap2"),
                         fdLeft:getprop(outputRoot ~ "fd1"), fdRight:getprop(outputRoot ~ "fd2"),
                         atArm:getprop(outputRoot ~ "athr"),
-                        hdgSel:lat == 0, lnav:lat == 1 or getprop(outputRoot ~ "lnav-arm"),
+                        hdgSel:lat == 0, lnav:lat == 1 or getprop(outputRoot ~ (wide ? "lnav-armed" : "lnav-arm")),
                         vorLoc:loc and !approach, app:approach,
                         speed:managed == 0, n1:managed == 1,
                         lvlChg:vert == 4, altHold:vert == 0 or vert == 3 or vert == 8,
@@ -901,7 +918,8 @@
             var md80 = makeMD(0);
             var md11 = makeMD(1);
             var boeing = make737YV();
-            var airbus = makeA320();
+            var airbus = makeAirbus(0);
+            var a330 = makeAirbus(1);
             var profile = boeing;
 
 
@@ -1113,7 +1131,7 @@
                     if (getprop(path ~ "panel-lights")==0) { return 0; }
                     value = getprop(path ~ "panel-light");
                     if (value==nil) { value=getprop(path ~ "panel-lights"); }
-                } elsif (profile == airbus) {
+                } elsif (profile == airbus or profile == a330) {
                     var f = getprop(path ~ "fcu-panel-knb");
                     var m = getprop(path ~ "main-panel-knb");
                     if (f==nil) { f=getprop(path ~ "fcu-panel-norm"); }
@@ -1230,6 +1248,8 @@
                         profile = md11;
                     } elsif (cessna.supported()) {
                         profile = cessna;
+                    } elsif (a330.supported()) {
+                        profile = a330;
                     } elsif (airbus.supported()) {
                         profile = airbus;
                     } elsif (b757Profile.supported()) {
