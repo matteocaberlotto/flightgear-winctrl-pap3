@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- PAP3 1.4.1 -->
+<!-- PAP3 1.5.0-alpha1 -->
 <PropertyList>
     <vendor-id>4098</vendor-id>
     <model-id>BF0F</model-id>
@@ -765,6 +765,141 @@
                 };
             };
             var cessna = makeKap140();
+            # Octal450 FGCP and FCP. Aircraft methods own selector limits and mode transitions.
+            var makeMD = func(eleven) {
+                var variants = eleven ? ["MD-11-GE","MD-11-PW","MD-11F-GE","MD-11F-PW","KMD-11"]
+                                      : ["MD-81","MD-82","MD-83","MD-87"];
+                var ids = {};
+                foreach (var id; variants) { ids[id]=1; ids["FDE/"~id]=1; }
+                var supported = func {
+                    var aero = getprop("/sim/aero");
+                    return aero!=nil and contains(ids,aero);
+                };
+                var bus = "/systems/electrical/outputs/" ~ (eleven ? "fcp" : "fgcp");
+                var powered = func {
+                    var v = getprop(bus);
+                    return supported() and v!=nil and v>=24;
+                };
+                var input = "/it-autoflight/input/";
+                var selected = func(k) { return getprop(input~k); };
+                var feedback = func(k) { return getprop("/it-autoflight/output/"~k); };
+                var nav = ["/instrumentation/nav[0]/radials/selected-deg",
+                           "/instrumentation/nav[1]/radials/selected-deg"];
+                var number = func(v,limit) {
+                    if (v==nil or v<0 or v>limit) { return -1; }
+                    return math.floor(v+0.5);
+                };
+                var invoke = func(key,d=nil) {
+                    if (!powered() or !contains(globals,"cockpit") or cockpit==nil) { return; }
+                    var panel = cockpit["ApPanel"];
+                    if (panel==nil or panel[key]==nil) { return; }
+                    call(panel[key],d==nil ? [] : [d],panel);
+                };
+                var readDisplay = func {
+                    if (!powered()) {
+                        return {alt:-1,hdg:-1,speed:-1,mach:0,vs:nil,left:-1,right:-1};
+                    }
+                    var vert = feedback("vert");
+                    var angle = eleven and vert==5;
+                    var rate = nil;
+                    if (vert==1 or angle) {
+                        var raw = selected(angle ? "fpa" : "vs");
+                        if (raw!=nil) {
+                            var n = math.floor(math.abs(raw)*(angle ? 10 : 1)+0.5);
+                            if (n<=(angle ? 99 : 9999)) { rate=raw<0 ? -n : n; }
+                        }
+                    }
+                    var h = -1;
+                    if (!eleven or feedback("show-hdg")) { h=number(selected("hdg"),360); }
+                    var m = selected(eleven ? "kts-mach" : "kts-mach-fgcp");
+                    var sp = -1;
+                    if (!eleven or feedback("show-spd")) {
+                        var v = selected(m ? "mach" : "kts");
+                        if (v!=nil) { sp=number(v*(m ? 1000 : 1),999); }
+                    }
+                    return {alt:number(selected("alt"),99999),hdg:h,speed:sp,mach:m ? 3 : 0,
+                            vs:rate,fpa:angle,left:number(getprop(nav[0]),360),
+                            right:number(getprop(nav[1]),360)};
+                };
+                var adjustCourse = func(side,d) {
+                    if (!powered()) { return; }
+                    if (!eleven) {
+                        if (contains(globals,"instruments") and instruments["NAV"]!=nil) {
+                            instruments.NAV.adjustCrs(side,d);
+                        }
+                    } else {
+                        var c = number(getprop(nav[side]),360);
+                        if (c>=0) { setprop(nav[side],math.fmod(c+d+360,360)); }
+                    }
+                };
+                var modes = {buttonHDG:"hdgPull",buttonLNAV:"nav",
+                    buttonAPPR:eleven ? "appr" : "ils",buttonSPD:eleven ? "spdPull" : "spdSel",
+                    buttonN1:eleven ? "fmsSpd" : "eprLim",buttonLVLCH:"altPull",
+                    buttonALT:eleven ? "altPush" : "altHold"};
+                if (!eleven) { modes["buttonVORLOC"]="vorLoc"; }
+                var pressMode = func(k) {
+                    if (k=="buttonVS") {
+                        if (!eleven) { invoke("vertSpd"); }
+                        elsif (feedback("vert")!=1 and feedback("vert")!=5) { invoke("vsAdjust",0); }
+                    } elsif (modes[k]!=nil) { invoke(modes[k]); }
+                };
+                var toggleCmd = func(side) {
+                    if (!eleven) { invoke("apSwitch"); }
+                    elsif (feedback("ap1") or feedback("ap2")) { invoke("apDisc"); }
+                    else { invoke("autoflight"); }
+                };
+                var setFD = func(side,on) {
+                    if (!powered()) { return; }
+                    var key = "fd"~side;
+                    if (eleven) {
+                        if (feedback(key)!=nil and feedback(key)!=on) { invoke(key); }
+                    } elsif (selected(key)!=nil) { setprop(input~key,on); }
+                };
+                var toggleArm = func {
+                    if (!powered() or selected("athr")==nil) { return; }
+                    if (eleven and feedback("athr")) { invoke("atDisc"); }
+                    else { setprop(input~"athr",!(feedback("athr") or selected("athr"))); }
+                };
+                var readLamps = func {
+                    if (!powered()) { return {}; }
+                    var l = feedback("lat");
+                    var v = feedback("vert");
+                    var at = feedback("athr");
+                    var fms = eleven and getprop("/systems/fms/fms-spd/active");
+                    var apr = v==2 or feedback("gs-arm") or (eleven and (v==6 or feedback("land-arm")));
+                    return {cmdA:feedback("ap1"),cmdB:feedback("ap2"),
+                        fdLeft:feedback("fd1"),fdRight:feedback("fd2"),atArm:at,
+                        n1:eleven ? fms : (at and feedback("thr-mode")==2),
+                        speed:at and feedback("thr-mode")==0 and !fms,
+                        hdgSel:l==0,lnav:l==1 or feedback("lnav-arm"),
+                        vorLoc:!eleven and !apr and (l==2 or feedback("loc-arm")),app:apr,
+                        altHold:v==0,vs:v==1 or (eleven and v==5),
+                        lvlChg:eleven ? v==4 : selected("alt-armed"),
+                        cwsA:eleven ? selected("trk") : l==3,cwsB:eleven and selected("vs-fpa")};
+                };
+                var lighting = func {
+                    if (!powered()) { return 0; }
+                    var k=eleven ? "fcp-integ" : "fgcp-panel";
+                    var v=getprop("/controls/lighting/"~k);
+                    if (v==nil) { v=getprop("/systems/lighting/"~k); }
+                    return v==nil ? 0 : v;
+                };
+                return {supported:supported, readDisplay:readDisplay, readLamps:readLamps,
+                    lighting:lighting,adjustCourse:adjustCourse,pressMode:pressMode,
+                    adjustAltitude:func(d) { invoke("altAdjust",d/100); },
+                    adjustHeading:func(d) { invoke("hdgAdjust",d); },
+                    adjustSpeed:func(d) { invoke("spdAdjust",d); },
+                    adjustVS:func(d) { if (eleven or feedback("vert")==1) { invoke("vsAdjust",d/100); } },
+                    changeOver:func { invoke(eleven ? "ktsMach" : "iasMach"); },
+                    toggleCmd:toggleCmd,setFD:setFD,toggleArm:toggleArm,
+                    disconnectBar:func { invoke("apDisc"); },
+                    toggleCWS:func(side) {
+                        if (eleven) { invoke(side ? "vsFpa" : "hdgTrk"); }
+                        else { invoke(side ? "altPush" : "hdgPush"); }
+                    }};
+            };
+            var md80 = makeMD(0);
+            var md11 = makeMD(1);
             var boeing = make737YV();
             var airbus = makeA320();
             var profile = boeing;
@@ -973,6 +1108,7 @@
                 var value = getprop("/input/pap3/backlight");
                 if (value != nil and value >= 0) { return value; }
                 var path = "/controls/lighting/";
+                if (profile["lighting"]!=nil) { return profile.lighting(); }
                 if (profile == boeing) {
                     if (getprop(path ~ "panel-lights")==0) { return 0; }
                     value = getprop(path ~ "panel-light");
@@ -1088,7 +1224,11 @@
                 }
                 # Aircraft code can load after the HID device opens.
                 if (!profile.supported()) {
-                    if (cessna.supported()) {
+                    if (md80.supported()) {
+                        profile = md80;
+                    } elsif (md11.supported()) {
+                        profile = md11;
+                    } elsif (cessna.supported()) {
                         profile = cessna;
                     } elsif (airbus.supported()) {
                         profile = airbus;
