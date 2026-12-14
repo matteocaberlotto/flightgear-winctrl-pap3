@@ -1,19 +1,19 @@
 # FlightGear WINCTRL PAP3 MCP
 
-Use one [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) for the **Boeing 737-800YV**, **Airbus A320 family**, **Airbus A330**, **Boeing 757/767**, **Boeing 777**, **Cessna 172P**, **Cessna 182S**, **MD-80** and **MD-11**. FlightGear handles the panel through its native HID subsystem and embedded Nasal. The profile selects the aircraft automatically and synchronizes the available numeric displays with the virtual cockpit.
+Use one [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) for the **Boeing 737-800YV**, **Airbus A320 family**, **Airbus A330**, **Boeing 757/767**, **Boeing 777**, **Cessna 172P**, **Cessna 182S**, **Cessna 550 Citation II**, **MD-80** and **MD-11**. FlightGear handles the panel through its native HID subsystem and embedded Nasal. The profile selects the aircraft automatically and synchronizes the available numeric displays with the virtual cockpit.
 
-**Version 1.6.0** · Adds the civil A330-200, A330-200F and A330-300 with three-digit Mach, manual VOR courses and FCU lighting.
+**Version 1.7.0** · Adds the FGAddon Citation II with automatic LCD startup, dual flight directors and cockpit lighting.
 
 **Hardware tested** · WINCTRL 3N PAP (USB `4098:BF0F`) with the spring-return A/T switch, on Windows.
 
-[Installation](#installation) · [MD-80 and MD-11](#md-80-and-md-11) · [Backlighting](#backlighting) · [Cessna KAP140](#cessna-kap140) · [Knobs and displays](#knobs-and-displays) · [Buttons and switches](#buttons-and-switches) · [Airbus notes](#airbus-notes) · [757/767 notes](#757-and-767-notes) · [777 notes](#777-notes) · [Troubleshooting](#troubleshooting)
+[Installation](#installation) · [MD-80 and MD-11](#md-80-and-md-11) · [Backlighting](#backlighting) · [Citation II](#citation-ii) · [Cessna KAP140](#cessna-kap140) · [Knobs and displays](#knobs-and-displays) · [Buttons and switches](#buttons-and-switches) · [Airbus notes](#airbus-notes) · [757/767 notes](#757-and-767-notes) · [777 notes](#777-notes) · [Troubleshooting](#troubleshooting)
 
 ## Installation
 
 1. Close FlightGear, SimAppPro and any USB diagnostic tools using the PAP3.
 2. Copy [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) into `Input/HID/WINCTRL/` under your active FlightGear data directory. Create the WINCTRL folder if needed. When upgrading, replace the previous XML and keep backups outside the HID search paths.
 3. Connect the panel, load a supported aircraft and unpause. Power the aircraft's avionics.
-4. On a Cessna, complete the KAP140 startup and BARO prompt first. Set 10,000 ft in the cockpit. On the Airbus, select the 100 ft increment. Turn ALT one step down and back up. Both altitude windows should show 9,900 and then 10,000.
+4. On the 172P or 182S, complete the KAP140 startup and BARO prompt first. Set 10,000 ft in the cockpit. On the Airbus, select the 100 ft increment. Turn ALT one step down and back up. Both altitude windows should show 9,900 and then 10,000.
 
 Only the XML is needed to fly. Remove it and restart FlightGear to uninstall.
 
@@ -27,6 +27,7 @@ Only the XML is needed to fly. Remove it and restart FlightGear to uninstall.
 | [Boeing 767](https://github.com/FGMEMBERS/767-300) | Uses the `b767` module with the same MCP controls as the 757. |
 | Cessna 172P (FlightGear default) | Requires the `c172p` module, KAP140 model 3 and the panel state property. |
 | [Cessna 182S](https://github.com/HHS81/c182s) | Requires the `c182s` module, KAP140 AP button event and panel state property. |
+| Cessna 550 Citation II | FGAddon `Citation-II-yasim` with VN-212 and MS-205. |
 | [MD-80](https://github.com/Octal450/MD-80) | MD-81, MD-82, MD-83 and MD-87 |
 | [MD-11](https://github.com/Octal450/MD-11) | MD-11 and MD-11F (GE or PW), plus KMD-11 |
 
@@ -63,9 +64,29 @@ The lettering follows the cockpit dimmer independently of LCD and LED brightness
 | 737-800YV / 777 | Panel lights / master brightness |
 | A320 / A330 | FCU backlight brightness or Panel backlight control |
 | 757 / 767 | Use the inner MCP knob first for lettering |
+| Citation II | Average panel lighting |
 | C172P / C182S | Radio Lighting / Radio Lights |
 
 For fixed brightness use `--prop:/input/pap3/backlight=0.5` (50%). Values range from 0 to 1. Remove the argument or use −1 for automatic control.
+
+## Citation II
+
+Let the simulation run. After lamp initialization and availability of the altitude and heading selectors, the panel waits two seconds of simulator time before the first LCD update. Live synchronization starts about half a second later. Brief zeros during startup are normal. C/O is unused.
+
+| PAP3 | Citation II |
+| --- | --- |
+| CRS left / right | NAV1 / NAV2 selected course |
+| IAS / HDG / ALT | Airspeed index marker, heading bug and VN-212 altitude selector (100 ft steps) |
+| V/S wheel and display | Active MS-205 V/S target in 100 ft/min steps. The window stays blank outside V/S mode. |
+| CMD A / disconnect bar | Toggle the autopilot / disengage it |
+| F/D left / right | Select the corresponding powered flight director. A mode button also activates an available idle director. |
+| HDG SEL / LNAV | Heading / arm NAV |
+| APP / VOR LOC | Arm approach / arm back course (BC) |
+| ALT HLD / LVL CHG | Altitude hold / arm ALT SEL for the selected altitude |
+| SPEED / V/S | IAS mode / vertical speed mode |
+| CWS A / CWS B | Switch the active HSI between NAV1 and NAV2 / toggle low bank. The CWS A lamp indicates NAV2. |
+
+CMD B, N1 and A/T ARM are unused. The driver completes each four-report LCD update before polling the lamps again. On exit it turns off the lighting and finishes any pending LCD sequence.
 
 ## Cessna KAP140
 
@@ -160,7 +181,7 @@ These controls also apply to MegaCannon’s 757 Remastered.
 
 ## Shutdown and timing
 
-Use **Esc** or the FlightGear **Exit** menu. The panel starts blanking when the confirmation dialog opens, while HID output is still available. It turns off the indicator brightness and backlights and sends a blank LCD frame. If you cancel, the next dialog change or PAP3 input restores the panel. That input also performs its normal action. A forced exit, crash or shutdown path that bypasses the dialog may leave the panel lit.
+Use **Esc** or the FlightGear **Exit** menu. The panel starts blanking when the confirmation dialog opens, while HID output is still available. It turns off indicator brightness and backlights. All profiles except the Citation II also send a blank LCD frame. If you cancel, the next dialog change or PAP3 input restores the panel. That input also performs its normal action. A forced exit, crash or shutdown path that bypasses the dialog may leave the panel lit.
 
 The default report interval is **10 ms**. Each LCD update uses four reports from one snapshot. The nominal cycle is 40 ms. Actual latency depends on frame rate, FlightGear scheduling and USB handling. Unchanged values generate no additional display updates.
 
@@ -176,7 +197,8 @@ The setting is read when the device opens. Accepted values range from 10 to 100 
 
 | Symptom | What to check |
 | --- | --- |
-| Cessna ALT blank or V/S wheel inactive | Check BARO and the selected altitude. For V/S, check that both CMD and V/S lamps are on. |
+| Citation II shows zeros | Unpause the simulation and wait for automatic synchronization. Check the VN-212 altitude selector and heading bug. |
+| 172P / 182S ALT blank or V/S wheel inactive | Check BARO and the selected altitude. For V/S, check that both CMD and V/S lamps are on. |
 | Panel unresponsive | Check the active data directory and remove duplicate profiles, including numbered copies. The HID name may appear as `Winwing WINCTRL 3N PAP`. A joystick binding message alone does not confirm the HID profile loaded. |
 | Recognized but blank | Check `/sim/aero`, aircraft power, the pause state and competing USB software. |
 | 777 knobs work but mode buttons do nothing | Check avionics power and try the same command in the cockpit. |
@@ -193,9 +215,9 @@ For a bug report, include the FlightGear version, aircraft variant, switch type,
 
 ## Development
 
-The XML contains five adapter factories, `make737YV()`, `makeAirbus()`, `makeKap140()`, `makeMD()` and `makeAFDS()`. The AFDS factory creates separate profiles for `Boeing757`, `b767` and `b777`. Each profile exposes control handlers, `readDisplay()` and `readLamps()`. The shared HID code encodes LCD segments, sequences packets and synchronizes brightness and LEDs. Report 240 carries the LCD data. Report 2 controls brightness and annunciators.
+The XML contains six adapter factories, `makeCitation()`, `make737YV()`, `makeAirbus()`, `makeKap140()`, `makeMD()` and `makeAFDS()`. The AFDS factory creates separate profiles for `Boeing757`, `b767` and `b777`. Each profile exposes control handlers, `readDisplay()` and `readLamps()`. The shared HID code encodes LCD segments, sequences packets and synchronizes brightness and LEDs. Report 240 carries the LCD data. Report 2 controls brightness and annunciators.
 
-Before merging a profile change, check all supported aircraft. On both Cessnas, check BARO, AP press and release, NAV/APR/REV lamps and ALT to V/S transitions. Check ARM on the 182S. On airliners, compare all six windows after rapid knob turns, verify both F/D switches, test AP disconnect on the downward stroke, and check Exit, Cancel and a fresh start. Check signed FPA on both Airbus profiles, managed previews on the A320 and three-digit Mach and both RAD NAV courses on the A330. On the 757 and 767, hold SPEED and V/S for five seconds and verify that LVL CHG stays dark. Then select FLCH and return to V/S. On the 777, verify three-digit Mach, shared AP and F/D lamps, both A/T channels and the LOC-to-APP lamp transition.
+Before merging a profile change, check all supported aircraft. Switch from Citation II to A320 and back without reconnecting USB. Verify automatic LCD startup each time. On the 172P and 182S, check BARO, AP press and release, NAV/APR/REV lamps and ALT to V/S transitions. Check ARM on the 182S. On airliners, compare all six windows after rapid knob turns, verify both F/D switches, test AP disconnect on the downward stroke, and check Exit, Cancel and a fresh start. Check signed FPA on both Airbus profiles, managed previews on the A320 and three-digit Mach and both RAD NAV courses on the A330. On the 757 and 767, hold SPEED and V/S for five seconds and verify that LVL CHG stays dark. Then select FLCH and return to V/S. On the 777, verify three-digit Mach, shared AP and F/D lamps, both A/T channels and the LOC-to-APP lamp transition.
 
 ## Credits and license
 
