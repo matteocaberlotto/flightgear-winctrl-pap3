@@ -1,8 +1,8 @@
 # FlightGear WINCTRL PAP3 MCP
 
-Use one [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) for the **Boeing 737-800YV**, **Airbus A320 family**, **Boeing 757/767**, **Boeing 777**, **Cessna 172P**, **Cessna 182S**, **MD-80** and **MD-11**. FlightGear handles the panel through its native HID subsystem and embedded Nasal. The profile selects the aircraft automatically and synchronizes the available numeric displays with the virtual cockpit.
+Use one [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) for the **Boeing 737-800YV**, **Airbus A320 family**, **Airbus A330**, **Boeing 757/767**, **Boeing 777**, **Cessna 172P**, **Cessna 182S**, **MD-80** and **MD-11**. FlightGear handles the panel through its native HID subsystem and embedded Nasal. The profile selects the aircraft automatically and synchronizes the available numeric displays with the virtual cockpit.
 
-**Version 1.5.0** · Adds Octal450’s MD-80 and MD-11 with aircraft-specific controls, displays, mode lights and dimming.
+**Version 1.6.0** · Adds the civil A330-200, A330-200F and A330-300 with three-digit Mach, manual VOR courses and FCU lighting.
 
 **Hardware tested** · WINCTRL 3N PAP (USB `4098:BF0F`) with the spring-return A/T switch, on Windows.
 
@@ -21,6 +21,7 @@ Only the XML is needed to fly. Remove it and restart FlightGear to uninstall.
 | --- | --- |
 | [737-800YV](https://github.com/FGMEMBERS/737-800YV) | `/sim/aero` must be `737-800YV`. Other 737 models can use different autopilot systems. |
 | [A320 family with Octal450's FCU](https://github.com/legoboyvdlp/A320-family) | The profile accepts the `A320` prefix with or without `FDE/`. It requires the aircraft's `fcu.FCUController` and a powered FCU. Examples include A320-200 CFM/IAE and A320neo CFM/PW. |
+| [Airbus A330](https://github.com/JMaverick16/Airbus_A330) | A330-200 and -300 (GE, PW, RR), A330-200F (PW, RR). Requires `Airbus_A330`, `libraries.APPanel` and at least 25 V on DC ESS. |
 | [Boeing 777 with AFDS](https://github.com/franck-vmd/Boeing-777-Flightgear) | Requires the `b777` namespace or a `777` prefix in `/sim/aero`, plus the AFDS altitude and IAS/Mach selectors. Mode buttons require `b777.afds.input`. |
 | [Boeing 757](https://github.com/FGMEMBERS/757-200) and **757 Remastered by MegaCannon** | Both use the `Boeing757` Nasal module and the AFDS MCP altitude selector. |
 | [Boeing 767](https://github.com/FGMEMBERS/767-300) | Uses the `b767` module with the same MCP controls as the 757. |
@@ -54,13 +55,13 @@ The guidance panel needs at least 24 V. Both CMD buttons operate the aircraft’
 
 ## Backlighting
 
-The lettering follows the cockpit dimmer independently of LCD and LED brightness. On the A320 and 757/767, move the desired control first after loading. The first detected individual change selects the source for that session.
+The lettering follows the cockpit dimmer independently of LCD and LED brightness. On the A320, A330 and 757/767, move the desired control first after loading. The first detected individual change selects the source for that session.
 
 | Aircraft | Control |
 | --- | --- |
 | MD-80 / MD-11 | FGCP panel / FCP integral lighting |
 | 737-800YV / 777 | Panel lights / master brightness |
-| A320 | FCU backlight brightness or Panel backlight control |
+| A320 / A330 | FCU backlight brightness or Panel backlight control |
 | 757 / 767 | Use the inner MCP knob first for lettering |
 | C172P / C182S | Radio Lighting / Radio Lights |
 
@@ -88,22 +89,22 @@ With the AP engaged, turning ALT also arms altitude capture if no vertical mode 
 
 The display follows cockpit changes made with the mouse as well as turns of the physical knobs. Button numbers in the last column are FlightGear HID events.
 
-| PAP3 | Boeing 737-800YV | Airbus A320 | Boeing 777 | 757 / 767 | Events |
+| PAP3 | Boeing 737-800YV | A320 / A330 | Boeing 777 | 757 / 767 | Events |
 | --- | --- | --- | --- | --- | --- |
 | Left CRS | NAV1 course | RAD NAV VOR1 course | NAV1 course | NAV1 course | 18 / 19 |
-| IAS/MACH | 100–330 kt or Mach .20–.90 | SPD/MACH, including managed previews | 100–390 kt or Mach .400–.950 | 100–399 kt or Mach .400–.950 | 20 / 21 |
+| IAS/MACH | 100–330 kt or Mach .20–.90 | SPD/MACH, managed speed previews on A320 only | 100–390 kt or Mach .400–.950 | 100–399 kt or Mach .400–.950 | 20 / 21 |
 | HDG | Heading | HDG or TRK | Heading or track, 001–360° | Heading, 000–359° | 22 / 23 |
-| ALT | 100 ft steps, 0–49,900 ft | FCU 100/1,000 ft selector, 100–49,000 ft | 100 ft steps, 0–50,000 ft | 100 ft steps, 0–50,000 ft | 24 / 25 |
+| ALT | 100 ft steps, 0–49,900 ft | 100/1,000 ft steps. A320 100–49,000 ft, A330 0–50,000 ft | 100 ft steps, 0–50,000 ft | 100 ft steps, 0–50,000 ft | 24 / 25 |
 | Right CRS | NAV2 course | RAD NAV VOR2 course | NAV2 course | NAV2 course | 26 / 27 |
 | V/S wheel | 100 ft/min steps, −6,000 to +8,000 ft/min | V/S in 100 ft/min steps or FPA in 0.1° steps. **Wheel direction is reversed on the Airbus.** | V/S −8,000 to +6,000 ft/min or FPA ±9.9° | 100 ft/min steps, −8,000 to +6,000 ft/min | 39 / 40 |
 
-Speed changes by 1 kt per step. Mach changes by .001 on the 757, 767 and 777 and .01 on the 737 and A320. Heading and course knobs use 1° steps. On the 737, the V/S window is blank outside V/S mode. On the Airbus, turning the wheel can select V/S or FPA on the first step, just like the aircraft's FCU.
+Speed changes by 1 kt per step. Mach changes by .001 on the A330, 757, 767 and 777 and .01 on the 737 and A320. Heading and course knobs use 1° steps. On the 737, the V/S window is blank outside V/S mode. On the Airbus, turning the wheel can select V/S or FPA on the first step, just like the aircraft's FCU.
 
 ## Buttons and switches
 
 The Airbus column explains how Boeing-labelled controls map to FCU push and pull actions. The aircraft decides whether to accept a request. LEDs follow simulator feedback, so a press may leave a lamp unchanged.
 
-| PAP3 | Boeing 737-800YV | Airbus A320 | Boeing 777 | 757 / 767 | Event |
+| PAP3 | Boeing 737-800YV | A320 / A330 | Boeing 777 | 757 / 767 | Event |
 | --- | --- | --- | --- | --- | --- |
 | N1 | N1 | SPD push — managed speed | Unassigned | THR | 1 |
 | SPEED | SPEED | SPD pull — selected speed | A/T | SPD | 2 |
@@ -112,7 +113,7 @@ The Airbus column explains how Boeing-labelled controls map to FCU push and pull
 | LNAV | LNAV | HDG push — managed navigation | LNAV | LNAV | 6 |
 | VOR LOC | VOR/LOC | LOC | LOC | LOC | 7 |
 | APP | Approach | APPR | APP | APP | 8 |
-| ALT HLD | Altitude hold | **ALT push — managed climb/descent** | ALT HOLD | ALT HOLD | 9 |
+| ALT HLD | Altitude hold | A320 ALT push. **A330 lamp only** | ALT HOLD | ALT HOLD | 9 |
 | V/S | Vertical speed | V/S or FPA pull | V/S or FPA | V/S | 10 |
 | CMD A / B | CMD A / B | AP1 / AP2 | Shared AP | Shared AP | 11 / 13 |
 | CWS A | CWS A | HDG–V/S ↔ TRK–FPA | Unassigned | Unassigned | 12 |
@@ -128,8 +129,8 @@ The Airbus column explains how Boeing-labelled controls map to FCU push and pull
 
 ### Airbus notes
 
-- **Selected and managed modes.** Dashes indicate a hidden target. Turning a speed or heading knob can display a temporary preview. Use SPEED or HDG SEL to pull, and N1 or LNAV to push. Managed modes depend on the flight plan and FMGC state.
-- **Altitude versus level-off.** ALT HLD sends an Airbus ALT push. For an immediate level-off request use CWS B. The ALT HLD lamp can indicate managed vertical flight, altitude capture or altitude hold.
+- **Selected and managed modes.** Dashes indicate a hidden target. On the A320, turning a speed or heading knob can display a temporary preview. On the A330, press SPEED before adjusting a managed speed. N1 requests managed speed once the cruise level and cost index are set. Use SPEED or HDG SEL to pull, and N1 or LNAV to push. Managed modes depend on the flight plan and FMGC state.
+- **Altitude versus level-off.** On the A320, ALT HLD sends an ALT push. On the A330, the aircraft’s `ALTPush` handler is empty, so ALT HLD provides feedback only. Select the target altitude and press **LVL CHG** for open climb or descent. For an immediate level-off request use CWS B. The ALT HLD lamp can indicate managed vertical flight, altitude capture or altitude hold.
 - **Courses.** The two CRS knobs set manual VOR courses on the MCDU RAD NAV page. They use `nav[2]` and `nav[3]` and leave the ILS course unchanged.
 - **Indicators.** The left and right MA lights show FD1 and FD2. CWS A indicates TRK/FPA. N1 and SPEED distinguish managed and selected speed. CWS B is a momentary command with no dedicated status light. The LCD and lamps go dark when the FCU is off.
 
@@ -192,9 +193,9 @@ For a bug report, include the FlightGear version, aircraft variant, switch type,
 
 ## Development
 
-The XML contains five adapter factories, `make737YV()`, `makeA320()`, `makeKap140()`, `makeMD()` and `makeAFDS()`. The AFDS factory creates separate profiles for `Boeing757`, `b767` and `b777`. Each profile exposes control handlers, `readDisplay()` and `readLamps()`. The shared HID code encodes LCD segments, sequences packets and synchronizes brightness and LEDs. Report 240 carries the LCD data. Report 2 controls brightness and annunciators.
+The XML contains five adapter factories, `make737YV()`, `makeAirbus()`, `makeKap140()`, `makeMD()` and `makeAFDS()`. The AFDS factory creates separate profiles for `Boeing757`, `b767` and `b777`. Each profile exposes control handlers, `readDisplay()` and `readLamps()`. The shared HID code encodes LCD segments, sequences packets and synchronizes brightness and LEDs. Report 240 carries the LCD data. Report 2 controls brightness and annunciators.
 
-Before merging a profile change, check all supported aircraft. On both Cessnas, check BARO, AP press and release, NAV/APR/REV lamps and ALT to V/S transitions. Check ARM on the 182S. On airliners, compare all six windows after rapid knob turns, verify both F/D switches, test AP disconnect on the downward stroke, and check Exit, Cancel and a fresh start. On the Airbus, also test managed previews and signed FPA values. On the 757 and 767, hold SPEED and V/S for five seconds and verify that LVL CHG stays dark. Then select FLCH and return to V/S. On the 777, verify three-digit Mach, shared AP and F/D lamps, both A/T channels and the LOC-to-APP lamp transition.
+Before merging a profile change, check all supported aircraft. On both Cessnas, check BARO, AP press and release, NAV/APR/REV lamps and ALT to V/S transitions. Check ARM on the 182S. On airliners, compare all six windows after rapid knob turns, verify both F/D switches, test AP disconnect on the downward stroke, and check Exit, Cancel and a fresh start. Check signed FPA on both Airbus profiles, managed previews on the A320 and three-digit Mach and both RAD NAV courses on the A330. On the 757 and 767, hold SPEED and V/S for five seconds and verify that LVL CHG stays dark. Then select FLCH and return to V/S. On the 777, verify three-digit Mach, shared AP and F/D lamps, both A/T channels and the LOC-to-APP lamp transition.
 
 ## Credits and license
 
