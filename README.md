@@ -1,18 +1,18 @@
 # FlightGear WINCTRL PAP3 MCP
 
-Use one [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) for the **Boeing 737-800YV**, **Airbus A320 family**, **Boeing 757/767**, **Boeing 777**, **Cessna 172P** and **Cessna 182S**. FlightGear handles the panel through its native HID subsystem and embedded Nasal. The profile selects the aircraft automatically and synchronizes the available numeric displays with the virtual cockpit.
+Use one [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) for the **Boeing 737-800YV**, **Airbus A320 family**, **Boeing 757/767**, **Boeing 777**, **Cessna 172P**, **Cessna 182S**, **MD-80** and **MD-11**. FlightGear handles the panel through its native HID subsystem and embedded Nasal. The profile selects the aircraft automatically and synchronizes the available numeric displays with the virtual cockpit.
 
-**Version 1.4.0** · KAP140 support tested on the Cessna 172P and 182S. The IAS/MACH window stays blank on both aircraft.
+**Version 1.5.0** · Adds Octal450’s MD-80 and MD-11 with aircraft-specific controls, displays, mode lights and dimming.
 
 **Hardware tested** · WINCTRL 3N PAP (USB `4098:BF0F`) with the spring-return A/T switch, on Windows.
 
-[Installation](#installation) · [Cessna KAP140](#cessna-kap140) · [Knobs and displays](#knobs-and-displays) · [Buttons and switches](#buttons-and-switches) · [Airbus notes](#airbus-notes) · [757/767 notes](#757-and-767-notes) · [777 notes](#777-notes) · [Troubleshooting](#troubleshooting)
+[Installation](#installation) · [MD-80 and MD-11](#md-80-and-md-11) · [Backlighting](#backlighting) · [Cessna KAP140](#cessna-kap140) · [Knobs and displays](#knobs-and-displays) · [Buttons and switches](#buttons-and-switches) · [Airbus notes](#airbus-notes) · [757/767 notes](#757-and-767-notes) · [777 notes](#777-notes) · [Troubleshooting](#troubleshooting)
 
 ## Installation
 
 1. Close FlightGear, SimAppPro and any USB diagnostic tools using the PAP3.
 2. Copy [PAP3.xml](Input/HID/WINCTRL/PAP3.xml) into `Input/HID/WINCTRL/` under your active FlightGear data directory. Create the WINCTRL folder if needed. When upgrading, replace the previous XML and keep backups outside the HID search paths.
-3. Connect the panel, load a supported aircraft and unpause. Power the aircraft's avionics. Look for `[PAP3`, `READY interval-ms=10` and `LED init complete` in the log.
+3. Connect the panel, load a supported aircraft and unpause. Power the aircraft's avionics.
 4. On a Cessna, complete the KAP140 startup and BARO prompt first. Set 10,000 ft in the cockpit. On the Airbus, select the 100 ft increment. Turn ALT one step down and back up. Both altitude windows should show 9,900 and then 10,000.
 
 Only the XML is needed to fly. Remove it and restart FlightGear to uninstall.
@@ -26,6 +26,45 @@ Only the XML is needed to fly. Remove it and restart FlightGear to uninstall.
 | [Boeing 767](https://github.com/FGMEMBERS/767-300) | Uses the `b767` module with the same MCP controls as the 757. |
 | Cessna 172P (FlightGear default) | Requires the `c172p` module, KAP140 model 3 and the panel state property. |
 | [Cessna 182S](https://github.com/HHS81/c182s) | Requires the `c182s` module, KAP140 AP button event and panel state property. |
+| [MD-80](https://github.com/Octal450/MD-80) | MD-81, MD-82, MD-83 and MD-87 |
+| [MD-11](https://github.com/Octal450/MD-11) | MD-11 and MD-11F (GE or PW), plus KMD-11 |
+
+## MD-80 and MD-11
+
+The guidance panel needs at least 24 V. Both CMD buttons operate the aircraft’s AP control. The CMD A and B lamps show AP1 and AP2 respectively. Lower the bar to disconnect. The two F/D switches work independently.
+
+| PAP3 | MD-80 FGCP | MD-11 FCP |
+| --- | --- | --- |
+| CMD A or B | AP switch | AUTOFLIGHT when disengaged, AP disconnect when engaged |
+| A/T ARM | Toggle autothrottle | Request autothrottle or disconnect it |
+| N1 / SPEED | EPR LIM / SPD SEL | FMS SPD / pull speed selector |
+| C/O | IAS/Mach | Knots/Mach |
+| HDG SEL / LNAV | Pull heading selector / NAV | Pull heading selector / NAV |
+| VOR LOC / APP | VOR LOC / ILS | Unassigned / APPR |
+| ALT HLD | ALT HOLD | Push altitude selector |
+| LVL CHG | Pull altitude selector to arm capture | Pull altitude selector for level change |
+| V/S | Select vertical speed | Select vertical mode if inactive |
+| CWS A | Push heading selector | HDG/TRK |
+| CWS B | Push altitude selector to cancel arming | V/S or FPA |
+| Left / right CRS | NAV1 / NAV2 via radio selectors | NAV1 / NAV2 selected radials |
+
+**MD-80.** Changing the selected altitude clears altitude arming. Turn ALT first, then press LVL CHG and check its lamp. Select V/S before using the wheel.
+
+**MD-11.** ALT changes in 100 ft steps below 10,000 ft and 500 ft steps above it. The V/S wheel can activate vertical mode. In FPA mode the display shows signed tenths of a degree. Speed and heading windows follow the aircraft’s visibility flags.
+
+## Backlighting
+
+The lettering follows the cockpit dimmer independently of LCD and LED brightness. On the A320 and 757/767, move the desired control first after loading. The first detected individual change selects the source for that session.
+
+| Aircraft | Control |
+| --- | --- |
+| MD-80 / MD-11 | FGCP panel / FCP integral lighting |
+| 737-800YV / 777 | Panel lights / master brightness |
+| A320 | FCU backlight brightness or Panel backlight control |
+| 757 / 767 | Use the inner MCP knob first for lettering |
+| C172P / C182S | Radio Lighting / Radio Lights |
+
+For fixed brightness use `--prop:/input/pap3/backlight=0.5` (50%). Values range from 0 to 1. Remove the argument or use −1 for automatic control.
 
 ## Cessna KAP140
 
@@ -43,7 +82,7 @@ Wait for the KAP140 self-test to finish. If BARO appears, confirm the setting in
 | V/S button and wheel | Switch from altitude hold to V/S. With AP engaged and V/S active, adjust by 100 ft/min up to ±2,000 ft/min. Otherwise the V/S window stays blank. |
 | LVL CHG | **182S only** — ARM button and altitude arm lamp. |
 
-With the AP engaged, turning ALT also arms altitude capture if no vertical mode is armed. IAS/MACH, C/O, N1, SPEED, A/T ARM, F/D and CWS are unused. The tables below cover the airliners.
+With the AP engaged, turning ALT also arms altitude capture if no vertical mode is armed. IAS/MACH, C/O, N1, SPEED, A/T ARM, F/D and CWS are unused. The next two tables cover Boeing and Airbus aircraft.
 
 ## Knobs and displays
 
@@ -137,15 +176,15 @@ The setting is read when the device opens. Accepted values range from 10 to 100 
 | Symptom | What to check |
 | --- | --- |
 | Cessna ALT blank or V/S wheel inactive | Check BARO and the selected altitude. For V/S, check that both CMD and V/S lamps are on. |
-| No PAP3 startup message | Check the active data directory and remove duplicate profiles, including numbered copies. The HID name may appear as `Winwing WINCTRL 3N PAP`. A joystick binding message alone does not confirm the HID profile loaded. |
-| Recognized but blank | Check `/sim/aero`, aircraft power, the pause state and competing USB software. On the Airbus, look for `A320 FCU ready` or the preceding status message. |
-| 777 knobs work but mode buttons do nothing | Look for `Missing b777.afds` in the log. Check avionics power and try the same command in the cockpit. |
+| Panel unresponsive | Check the active data directory and remove duplicate profiles, including numbered copies. The HID name may appear as `Winwing WINCTRL 3N PAP`. A joystick binding message alone does not confirm the HID profile loaded. |
+| Recognized but blank | Check `/sim/aero`, aircraft power, the pause state and competing USB software. |
+| 777 knobs work but mode buttons do nothing | Check avionics power and try the same command in the cockpit. |
 | A switch acts twice | Check for duplicate assignments in FlightGear's joystick settings and other panel software. |
-| No A/THR response | Check the Airbus log entry `A/THR before=` and compare the requested state with the cockpit. Check that the physical lever springs back. |
+| No A/THR response | Compare the requested state with the cockpit. Check that the physical lever springs back. |
 | Incomplete LCD updates | Try 15 or 30 ms. Collect Nasal errors and HID output errors for report IDs 2 and 240. |
-| Panel stays dark after cancelling Exit | Move a knob one step and back. Look for `restoring panel` in the log. |
+| Panel stays dark after cancelling Exit | Move a knob one step and back. |
 
-For a bug report, include the FlightGear version, aircraft variant, switch type, relevant `[PAP3` log lines and what changed on the hardware and in the cockpit.
+For a bug report, include the FlightGear version, aircraft variant, switch type, any Nasal or HID errors and what changed on the hardware and in the cockpit.
 
 ### Optional diagnostics
 
@@ -153,7 +192,7 @@ For a bug report, include the FlightGear version, aircraft variant, switch type,
 
 ## Development
 
-The XML contains four adapter factories, `make737YV()`, `makeA320()`, `makeKap140()` and `makeAFDS()`. The AFDS factory creates separate profiles for `Boeing757`, `b767` and `b777`. Each profile exposes control handlers, `readDisplay()` and `readLamps()`. The shared HID code encodes LCD segments, sequences packets and synchronizes brightness and LEDs. Report 240 carries the LCD data. Report 2 controls brightness and annunciators.
+The XML contains five adapter factories, `make737YV()`, `makeA320()`, `makeKap140()`, `makeMD()` and `makeAFDS()`. The AFDS factory creates separate profiles for `Boeing757`, `b767` and `b777`. Each profile exposes control handlers, `readDisplay()` and `readLamps()`. The shared HID code encodes LCD segments, sequences packets and synchronizes brightness and LEDs. Report 240 carries the LCD data. Report 2 controls brightness and annunciators.
 
 Before merging a profile change, check all supported aircraft. On both Cessnas, check BARO, AP press and release, NAV/APR/REV lamps and ALT to V/S transitions. Check ARM on the 182S. On airliners, compare all six windows after rapid knob turns, verify both F/D switches, test AP disconnect on the downward stroke, and check Exit, Cancel and a fresh start. On the Airbus, also test managed previews and signed FPA values. On the 757 and 767, hold SPEED and V/S for five seconds and verify that LVL CHG stays dark. Then select FLCH and return to V/S. On the 777, verify three-digit Mach, shared AP and F/D lamps, both A/T channels and the LOC-to-APP lamp transition.
 
