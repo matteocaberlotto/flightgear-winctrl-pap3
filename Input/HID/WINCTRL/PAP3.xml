@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- PAP3 1.6.0 -->
+<!-- PAP3 1.7.0-alpha8 -->
 <PropertyList>
     <vendor-id>4098</vendor-id>
     <model-id>BF0F</model-id>
@@ -917,6 +917,129 @@
             };
             var md80 = makeMD(0);
             var md11 = makeMD(1);
+            # Citation II (FGAddon VN-212, MS-205, APpanel)
+            var makeCitation = func {
+                var supported = func {
+                    var a=getprop("/sim/aero");
+                    var id=getprop("/sim/aircraft");
+                    return a=="Citation-II-yasim" or a=="Citation-II" or id=="Citation-II"
+                        or (id!=nil and size(id)>11 and substr(id,size(id)-12)==".Citation-II");
+                };
+                var crs=func(i) { return "/instrumentation/nav["~i~"]/radials/selected-deg"; };
+                var val=func(k,fallback) {
+                    var x=getprop(k);
+                    return x==nil ? fallback : math.floor(x+0.5);
+                };
+                var step=func(k,d,lo,hi) {
+                    var x=val(k,nil);
+                    if (x==nil) { return; }
+                    x+=d;
+                    if (lo==nil) { x=math.fmod(x+360,360); }
+                    else { x=x<lo ? lo : (x>hi ? hi : x); }
+                    setprop(k,x);
+                };
+                # FGAddon Citation II: VN-212 and two MS-205 directors.
+                var alt="/autopilot/vn-212/altitude-select";
+                var hdg="/autopilot/source/heading-bug-deg";
+                var ap="/autopilot/mode/";
+                var side=func {
+                    if (getprop("/autopilot/ms-205[1]/mode/state")==1 and
+                        getprop("/autopilot/ms-205[0]/mode/state")!=1) { return 1; }
+                    return getprop(ap~"selected-source")==1 and getprop("/autopilot/ms-205[0]/mode/state")!=1 ? 1 : 0;
+                };
+                var fd=func(i) { return "/autopilot/ms-205["~i~"]/"; };
+                var mode=func { return fd(side())~"mode/"; };
+                var vs=func { return fd(side())~"target/vs-fpm"; };
+                var ias=func { return "/instrumentation/airspeed-indicator["~side()~"]/index-marker"; };
+                var radio=func { return "/instrumentation/nav-selector["~side()~"]/nav-radio"; };
+                # Start only after the lamp sequence and an idle settling period.
+                var readyAt=nil;
+                var firstFrame=nil;
+                var live=0;
+                var lcdEnabled=func {
+                    if (live) { return 1; }
+                    var now=getprop("/sim/time/elapsed-sec");
+                    if (now==nil or getprop(alt)==nil or getprop(hdg)==nil) { return 0; }
+                    if (readyAt==nil or now<readyAt-2) { readyAt=now+2; }
+                    return now>=readyAt;
+                };
+                var display=func {
+                    if (!live) {
+                        var now=getprop("/sim/time/elapsed-sec");
+                        if (now==nil) { return nil; }
+                        if (firstFrame==nil) { firstFrame=now; }
+                        elsif (now>=firstFrame and now<firstFrame+0.5) { return nil; }
+                        else { live=1; }
+                    }
+                    var active=getprop(mode()~"state")==1 and getprop(mode()~"vertical-mode")==4;
+                    return {alt:val(alt,-1),hdg:val(hdg,-1),speed:val(ias(),-1),mach:0,
+                        vs:active ? val(vs(),nil) : nil,left:val(crs(0),-1),right:val(crs(1),-1)};
+                };
+                var lamps=func {
+                    var m=mode();
+                    var on=getprop(m~"state")==1;
+                    var lat=getprop(m~"lateral-mode");
+                    var arm=getprop(m~"lateral-arm");
+                    var vert=getprop(m~"vertical-mode");
+                    return {cmdA:getprop(ap~"engaged")==1,
+                        fdLeft:getprop(fd(0)~"mode/state")==1,fdRight:getprop(fd(1)~"mode/state")==1,
+                        hdgSel:on and lat==1,lnav:on and (lat==2 or arm==2),
+                        app:on and (lat==3 or arm==3),vorLoc:on and (lat==4 or arm==4),
+                        altHold:on and vert==1,lvlChg:on and getprop(m~"vertical-arm")==2,
+                        vs:on and vert==4,speed:on and vert==5,cwsA:getprop(radio())==1,
+                        cwsB:getprop(ap~"low-bank")==1};
+                };
+                var keys550={buttonHDG:["lateral-mode",1],buttonLNAV:["lateral-arm",2],
+                    buttonAPPR:["lateral-arm",3],buttonVORLOC:["lateral-arm",4],
+                    buttonALT:["vertical-mode",1],buttonLVLCH:["vertical-arm",2],
+                    buttonVS:["vertical-mode",4],buttonSPD:["vertical-mode",5]};
+                var setDirector=func(i,on) {
+                    var path=fd(i-1)~"mode/state";
+                    if (val(path,-1)<0) { return; }
+                    if (on and getprop(fd(2-i)~"mode/state")==1) {
+                        setprop(fd(2-i)~"mode/state",0);
+                    }
+                    setprop(path,on);
+                };
+                var press=func(k) {
+                    var action=keys550[k];
+                    if (action==nil) { return; }
+                    if (getprop(mode()~"state")==0) { setDirector(side()+1,1); }
+                    if (getprop(mode()~"state")!=1) { return; }
+                    var path=mode()~action[0];
+                    setprop(path,getprop(path)==action[1] ? 0 : action[1]);
+                };
+                var cmd=func(i) {
+                    if (i!=1) { return; }
+                    if (getprop(ap~"engaged")==1) { setprop(ap~"engaged",0); return; }
+                    var turn=getprop(ap~"turn-knob");
+                    if (getprop(ap~"serviceable")==1 and turn!=nil and math.abs(turn)<0.4) {
+                        setprop(ap~"engaged",1);
+                    }
+                };
+                var cws=func(i) {
+                    var path=i==0 ? radio() : ap~"low-bank";
+                    if (getprop(path)!=nil) { setprop(path,getprop(path)==1 ? 0 : 1); }
+                };
+                return {supported:supported,readDisplay:display,readLamps:lamps,
+                    lighting:func {
+                        var level=getprop("/controls/lighting/panel-average-lighting");
+                        return level==nil ? 1 : level;
+                    },
+                    adjustAltitude:func(d) { step(alt,d,500,50000); },
+                    adjustHeading:func(d) { step(hdg,d,nil,nil); },
+                    adjustSpeed:func(d) { step(ias(),d,0,500); },
+                    adjustVS:func(d) {
+                        if (getprop(mode()~"state")==1 and getprop(mode()~"vertical-mode")==4) {
+                            step(vs(),d,-6000,6000);
+                        }
+                    },
+                    adjustCourse:func(i,d) { step(crs(i),d,nil,nil); },
+                    toggleCmd:cmd,setFD:setDirector,disconnectBar:func { setprop(ap~"engaged",0); },
+                    toggleArm:func {},pressMode:press,toggleCWS:cws,changeOver:func {},lcdEnabled:lcdEnabled};
+            };
+            var citation550=makeCitation();
+
             var boeing = make737YV();
             var airbus = makeAirbus(0);
             var a330 = makeAirbus(1);
@@ -1204,6 +1327,9 @@
                 # slot let the next HID update turn off all brightness channels.
                 triggerP("/input/pap3/blackout");
                 sendLight(1,0);
+                # Citation: brightness is already off. Drain any started LCD group
+                # without starting another one during exit.
+                if (profile==citation550) { return; }
                 # Follow with an empty LCD sequence, including both pads.
                 frame = {alt:-1,hdg:-1,speed:-1,mach:0,vs:nil,left:-1,right:-1};
                 phase = 1;
@@ -1217,7 +1343,7 @@
                 lightStage = 0;
                 lightPending = 0;
                 foreach (var label; ledNames) { ledLast[label] = 0; }
-                phase = 0;
+                if (profile!=citation550) { phase = 0; }
                 fresh = 1;
             };
             var dialogWatch = setlistener(dialogKey,func {
@@ -1242,7 +1368,9 @@
                 }
                 # Aircraft code can load after the HID device opens.
                 if (!profile.supported()) {
-                    if (md80.supported()) {
+                    if (citation550.supported()) {
+                        profile = citation550;
+                    } elsif (md80.supported()) {
                         profile = md80;
                     } elsif (md11.supported()) {
                         profile = md11;
@@ -1264,6 +1392,16 @@
                         return;
                     }
                     fresh = 1;
+                }
+                # Keep the three continuation reports together. Do not mix
+                # light updates or new display samples into an active group.
+                if (profile==citation550) {
+                    if (phase>1) { triggerP("/input/pap3/tx"); return; }
+                    updateLights();
+                    if (lightPending or lightStage<20 or !profile.lcdEnabled()) { return; }
+                    if (phase==1 and !changed(profile.readDisplay())) { return; }
+                    triggerP("/input/pap3/tx");
+                    return;
                 }
                 var firstTick = lightStage == 0;
                 updateLights();
